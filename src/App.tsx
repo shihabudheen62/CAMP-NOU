@@ -1,0 +1,509 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Menu, Ticket } from 'lucide-react';
+import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
+import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
+import {
+  DEFAULT_MATCH_ID,
+  getMatchById,
+  getMatchTicketPrice,
+  makeBookingKey,
+  parseBookingKey,
+} from './arena/matches';
+import { DrawerTab, SectionDrawer } from './components/SectionDrawer';
+import { TicketModal } from './components/TicketModal';
+import { MatchPickerModal } from './components/MatchPickerModal';
+import { CampNouLockup } from './components/ClubLogos';
+
+const STORAGE_KEY = 'camp_nou_held_seats_v1';
+
+export default function App() {
+  const [viewMode, setViewMode] = useState<ViewMode>('overview');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(DEFAULT_MATCH_ID);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [activeSeatId, setActiveSeatId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('tickets');
+  const [matchPickerOpen, setMatchPickerOpen] = useState(false);
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
+  const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null);
+  const [resetToken, setResetToken] = useState(0);
+
+  // Persisted booked keys (`${matchId}__${seatId}`) in localStorage; migrates legacy plain seatIds seamlessly
+  const [bookedKeys, setBookedKeys] = useState<Set<string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          return new Set(
+            arr
+              .filter((x): x is string => typeof x === 'string')
+              .map((k) => (k.includes('__') ? k : makeBookingKey(DEFAULT_MATCH_ID, k)))
+          );
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Set();
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...bookedKeys]));
+    } catch {
+      // ignore storage errors
+    }
+  }, [bookedKeys]);
+
+  const selectedMatch = useMemo(() => getMatchById(selectedMatchId), [selectedMatchId]);
+
+  // Seat IDs held strictly for the currently selected match fixture (drives 3D chair colors)
+  const currentMatchHeldSeatIds = useMemo(() => {
+    const out = new Set<string>();
+    for (const key of bookedKeys) {
+      const { matchId, seatId } = parseBookingKey(key);
+      if (matchId === selectedMatchId) out.add(seatId);
+    }
+    return out;
+  }, [bookedKeys, selectedMatchId]);
+
+  const ticketCountByMatch = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const key of bookedKeys) {
+      const { matchId } = parseBookingKey(key);
+      counts[matchId] = (counts[matchId] ?? 0) + 1;
+    }
+    return counts;
+  }, [bookedKeys]);
+
+  const activeSection = useMemo(
+    () => getSectionById(activeSectionId),
+    [activeSectionId]
+  );
+
+  const activeSeat = useMemo(() => {
+    if (!activeSection || !activeSeatId) return undefined;
+    return activeSection.seats.find((s) => s.id === activeSeatId);
+  }, [activeSection, activeSeatId]);
+
+  const previewSection = useMemo(() => {
+    if (viewMode === 'overview') {
+      return hoverAnchor?.section ?? getSectionById('205') ?? ARENA_SECTIONS[0];
+    }
+    return activeSection ?? getSectionById('205') ?? ARENA_SECTIONS[0];
+  }, [viewMode, hoverAnchor, activeSection]);
+
+  const isSeatHeld = activeSeat ? currentMatchHeldSeatIds.has(activeSeat.id) : false;
+
+  const handleSelectSection = useCallback((sectionId: string) => {
+    setActiveSectionId(sectionId);
+    setActiveSeatId(null);
+    setViewMode('section');
+    setHoverAnchor(null);
+  }, []);
+
+  const handleSelectSeat = useCallback((sectionId: string, seatId: string) => {
+    setActiveSectionId(sectionId);
+    setActiveSeatId(seatId);
+    setViewMode('seat');
+    setHoverAnchor(null);
+  }, []);
+
+  const handleJumpToBookedSeat = useCallback((matchId: string, sectionId: string, seatId: string) => {
+    setSelectedMatchId(matchId);
+    setActiveSectionId(sectionId);
+    setActiveSeatId(seatId);
+    setViewMode('seat');
+    setHoverAnchor(null);
+  }, []);
+
+  const handleBack = useCallback(() => {
+    setHoverAnchor(null);
+    if (viewMode === 'seat') {
+      setActiveSeatId(null);
+      setViewMode('section');
+    } else if (viewMode === 'section') {
+      setActiveSectionId(null);
+      setActiveSeatId(null);
+      setViewMode('overview');
+      setResetToken((n) => n + 1);
+    } else {
+      setDrawerTab('sections');
+      setDrawerOpen(true);
+    }
+  }, [viewMode]);
+
+  const handleTitleClick = useCallback(() => {
+    setHoverAnchor(null);
+    setActiveSeatId(null);
+    setActiveSectionId(null);
+    setViewMode('overview');
+    setResetToken((n) => n + 1);
+  }, []);
+
+  const handleOpenBookingModal = useCallback(() => {
+    if (!activeSeat) return;
+    setTicketModalOpen(true);
+  }, [activeSeat]);
+
+  const handleViewTicket = useCallback((matchId: string, sectionId: string, seatId: string) => {
+    setSelectedMatchId(matchId);
+    setActiveSectionId(sectionId);
+    setActiveSeatId(seatId);
+    setViewMode('seat');
+    setHoverAnchor(null);
+    setTicketModalOpen(true);
+  }, []);
+
+  const handleConfirmBooking = useCallback((matchId: string, seatId: string) => {
+    const key = makeBookingKey(matchId, seatId);
+    setBookedKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
+
+  const handleReleaseMatchSeat = useCallback((matchId: string, seatId: string) => {
+    const key = makeBookingKey(matchId, seatId);
+    setBookedKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const handleReleaseByKey = useCallback((bookingKey: string) => {
+    setBookedKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(bookingKey);
+      return next;
+    });
+  }, []);
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#101c31] text-[#f4f6fa]">
+      {/* Isolated Full-Viewport 3D Camp Nou Canvas */}
+      <ArenaViewport
+        viewMode={viewMode}
+        activeSectionId={activeSectionId}
+        activeSeatId={activeSeatId}
+        heldSeatIds={currentMatchHeldSeatIds}
+        onHoverChange={setHoverAnchor}
+        onSelectSection={handleSelectSection}
+        onSelectSeat={handleSelectSeat}
+        resetToken={resetToken}
+      />
+
+      {/* Top Gradient Readability Scrim */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-[#081020]/78 via-[#081020]/32 to-transparent" />
+
+      {/* Bottom Gradient Readability Scrim */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#081020]/84 via-[#081020]/36 to-transparent" />
+
+      {/* Top Navigation Header — Unified sleek glass navbar on mobile, floating pills on desktop */}
+      <header className="fixed inset-x-0 top-0 z-20 sm:pointer-events-none sm:px-7 sm:pt-5">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/14 bg-[#0a1428]/78 px-3 py-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.4)] backdrop-blur-xl sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
+          {/* Left: Section list / Back */}
+          <div className="pointer-events-auto flex items-center justify-start">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label={viewMode === 'overview' ? 'Section list' : 'Back'}
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/18 bg-white/[0.07] px-3 text-xs font-medium tracking-wide text-[#eef3fb] transition-all hover:border-white/35 hover:bg-white/14 hover:text-[#f2b705] sm:h-auto sm:border-white/20 sm:bg-[#0b1528]/58 sm:px-4 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.38)] sm:backdrop-blur-xl"
+            >
+              {viewMode === 'overview' ? (
+                <>
+                  <Menu className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                  <span className="hidden sm:inline">Section list</span>
+                  {bookedKeys.size > 0 && (
+                    <span className="hidden rounded-full bg-[#f2b705]/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#f2b705] sm:inline">
+                      {bookedKeys.size}
+                    </span>
+                  )}
+                </>
+              ) : viewMode === 'section' ? (
+                <>
+                  <ArrowLeft className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                  <span className="hidden sm:inline">All sections</span>
+                </>
+              ) : (
+                <>
+                  <ArrowLeft className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                  <span className="hidden sm:inline">Section {activeSectionId}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Center: Strictly Centered Camp Nou Logo */}
+          <button
+            type="button"
+            onClick={handleTitleClick}
+            className="pointer-events-auto flex items-center justify-center rounded-full px-1 py-0.5 transition-all hover:opacity-90 sm:border sm:border-white/16 sm:bg-[#0b1528]/52 sm:px-5 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.38)] sm:backdrop-blur-xl sm:hover:border-white/30 sm:hover:bg-[#0b1528]/72"
+          >
+            <CampNouLockup />
+          </button>
+
+          {/* Right: Compact Ticket Wallet trigger on mobile, Interactive Match Selector on desktop */}
+          <div className="pointer-events-auto flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerTab('tickets');
+                setDrawerOpen(true);
+              }}
+              aria-label="My tickets"
+              className={`relative flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-all sm:hidden ${
+                bookedKeys.size > 0
+                  ? 'border-[#f2b705]/60 bg-[#f2b705]/18 text-[#f2b705]'
+                  : 'border-white/18 bg-white/[0.07] text-[#eef3fb]'
+              }`}
+            >
+              <Ticket className="h-4 w-4" />
+              {bookedKeys.size > 0 && (
+                <span className="rounded-full bg-[#f2b705] px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums leading-none text-[#09111f]">
+                  {bookedKeys.size}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMatchPickerOpen(true)}
+              className="hidden items-center gap-3 rounded-full border border-white/18 bg-[#0b1528]/58 px-4 py-2 text-right shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all hover:border-[#f2b705]/55 hover:bg-[#101f3a]/75 sm:flex"
+            >
+              <div>
+                <div className="whitespace-nowrap text-xs font-semibold text-[#eef3fb]">
+                  FC Barcelona <span className="mx-1 text-[#8da3c4]">v</span> {selectedMatch.opponent}
+                </div>
+                <div className="mt-0.5 whitespace-nowrap text-[10.5px] tabular-nums text-[#b4c4dc]">
+                  {selectedMatch.dateLabel}, {selectedMatch.time} · {selectedMatch.competition}
+                </div>
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#f2b705]">
+                <ChevronDown className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sleek Mobile Match Date Selector Pill right beneath the navbar */}
+        {viewMode === 'overview' && (
+          <div className="mt-2.5 flex justify-center px-3 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setMatchPickerOpen(true)}
+              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/18 bg-[#0b1528]/72 px-3.5 py-1.5 text-[11px] font-medium text-[#eef3fb] shadow-lg backdrop-blur-xl"
+            >
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#f2b705]" />
+              <span className="truncate font-semibold">Barça v {selectedMatch.opponent}</span>
+              <span className="text-white/35">·</span>
+              <span className="shrink-0 tabular-nums text-[#b9cbe4]">{selectedMatch.shortDate}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#f2b705]" />
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* Floating 3D-Anchored Hover Callout — Overview Mode */}
+      {viewMode === 'overview' && hoverAnchor?.section && !ticketModalOpen && !matchPickerOpen && (
+        <div
+          style={{
+            transform: `translate(${Math.round(hoverAnchor.x)}px, ${Math.round(hoverAnchor.y)}px) translate(-50%, -115%)`,
+          }}
+          className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
+        >
+          <div className="min-w-[192px] rounded-2xl border border-[#f2b705]/45 bg-[#0b1528]/72 px-4 py-2.5 text-center shadow-[0_14px_36px_rgba(0,0,0,0.52)] backdrop-blur-xl">
+            <div className="font-display text-3xl font-bold leading-none tabular-nums text-[#f8fafc]">
+              {hoverAnchor.section.id}
+            </div>
+            <div className="mt-1 text-[10px] font-medium tracking-[0.08em] text-[#d5e0f0]">
+              {hoverAnchor.section.zoneLabel}
+            </div>
+            <div className="mt-0.5 text-[11px] tabular-nums text-[#f2b705]">
+              {hoverAnchor.section.availableCount} seats from ${getMatchTicketPrice(hoverAnchor.section.price, selectedMatch)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating 3D-Anchored Hover Callout — Section Mode */}
+      {viewMode === 'section' && hoverAnchor?.seat && hoverAnchor.section && !ticketModalOpen && !matchPickerOpen && (
+        <div
+          style={{
+            transform: `translate(${Math.round(hoverAnchor.x)}px, ${Math.round(hoverAnchor.y)}px) translate(-50%, -120%)`,
+          }}
+          className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
+        >
+          <div className="min-w-[122px] rounded-2xl border border-white/25 bg-[#0b1528]/78 px-3.5 py-2 text-center shadow-[0_14px_34px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+            <div className="text-[10px] font-medium tracking-[0.08em] tabular-nums text-[#d2deee]">
+              ROW {hoverAnchor.seat.row}, SEAT {hoverAnchor.seat.seat}
+            </div>
+            <div className="mt-0.5 font-display text-xl font-bold leading-tight tabular-nums text-[#f8fafc]">
+              {currentMatchHeldSeatIds.has(hoverAnchor.seat.id)
+                ? 'BOOKED'
+                : hoverAnchor.seat.status === 'available'
+                ? `$${getMatchTicketPrice(hoverAnchor.seat.price, selectedMatch)}`
+                : 'TAKEN'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Contextual Readout & Booking Bar */}
+      <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-end justify-end gap-3 px-4 pb-4 sm:flex-row sm:items-end sm:justify-between sm:px-7 sm:pb-6">
+        <div className="pointer-events-auto hidden sm:block">
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerTab('tickets');
+              setDrawerOpen(true);
+            }}
+            className={`flex items-center gap-2.5 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all ${
+              bookedKeys.size > 0
+                ? 'border border-[#f2b705]/65 bg-[#f2b705]/18 text-white hover:bg-[#f2b705] hover:text-[#09111f]'
+                : 'border border-white/22 bg-[#0b1528]/65 text-[#e6edf7] hover:border-[#f2b705]/55 hover:bg-[#132240]/80 hover:text-[#f2b705]'
+            }`}
+          >
+            <Ticket className={`h-4 w-4 ${bookedKeys.size > 0 ? 'text-[#f2b705]' : ''}`} />
+            <span>My tickets</span>
+            {bookedKeys.size > 0 && (
+              <span className="rounded-full bg-[#f2b705] px-2 py-0.5 text-[10.5px] font-bold tabular-nums leading-none text-[#09111f]">
+                {bookedKeys.size}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/62 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.48)] backdrop-blur-xl sm:gap-5 sm:px-5 sm:py-3">
+          {viewMode === 'seat' && activeSection && activeSeat ? (
+            <>
+              <div className="flex items-center gap-3 text-left">
+                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-[#f8fafc] sm:text-[40px]">
+                  {activeSection.id}
+                </div>
+                <div>
+                  <div className="text-xs font-semibold tracking-[0.06em] tabular-nums text-[#f0f4fa]">
+                    ROW {activeSeat.row}, SEAT {activeSeat.seat}
+                  </div>
+                  <div className="text-[11px] text-[#a9bbd6]">
+                    {activeSection.name}, {TIER_CONFIGS[activeSection.tier].label}
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden text-[11px] text-[#a9bbd6] md:block">
+                Drag to look around
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenBookingModal}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] shadow-lg transition-all ${
+                  isSeatHeld
+                    ? 'border border-emerald-400/55 bg-emerald-500/20 text-emerald-200 backdrop-blur-md hover:bg-emerald-500/32 hover:text-white'
+                    : 'bg-[#f2b705] text-[#09111f] hover:bg-[#ffca2c]'
+                }`}
+              >
+                {isSeatHeld ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    <span>VIEW TICKET</span>
+                    <span className="tabular-nums opacity-85">
+                      ${getMatchTicketPrice(activeSeat.price, selectedMatch)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>BOOK THIS SEAT</span>
+                    <span className="tabular-nums">
+                      ${getMatchTicketPrice(activeSeat.price, selectedMatch)}
+                    </span>
+                  </>
+                )}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3.5 text-left">
+                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-[#f8fafc] sm:text-[40px]">
+                  {previewSection.id}
+                </div>
+                <div>
+                  <div className="text-xs font-semibold tracking-[0.06em] text-[#f0f4fa]">
+                    {previewSection.zoneLabel}
+                  </div>
+                  <div className="text-[11px] tabular-nums text-[#a9bbd6]">
+                    {previewSection.availableCount} seats from ${getMatchTicketPrice(previewSection.price, selectedMatch)}. {previewSection.description}
+                  </div>
+                </div>
+              </div>
+
+              {viewMode === 'section' && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center gap-3 rounded-full border border-white/14 bg-white/[0.06] px-3 py-1 text-[10.5px] font-medium text-[#d8e3f2]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#19d68c] shadow-[0_0_8px_rgba(25,214,140,0.85)]" />
+                      Open
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#4f5d75]" />
+                      Taken
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#f2b705] shadow-[0_0_8px_rgba(242,183,5,0.8)]" />
+                      Yours
+                    </span>
+                  </div>
+                  <div className="hidden rounded-full border border-[#19d68c]/35 bg-[#19d68c]/12 px-3 py-1 text-[11px] font-medium text-[#6ef0b7] sm:block">
+                    Drag to browse rows · Tap green seat
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </footer>
+
+      {/* Slide-out Featured My Ticket Wallet & Section Directory Drawer */}
+      <SectionDrawer
+        open={drawerOpen}
+        initialTab={drawerTab}
+        selectedMatch={selectedMatch}
+        onClose={() => setDrawerOpen(false)}
+        onOpenMatchPicker={() => setMatchPickerOpen(true)}
+        activeSectionId={activeSectionId}
+        bookedKeys={bookedKeys}
+        onSelectSection={handleSelectSection}
+        onJumpToSeat={handleJumpToBookedSeat}
+        onViewTicket={handleViewTicket}
+        onReleaseTicket={handleReleaseByKey}
+      />
+
+      {/* Upcoming Matches Fixture Picker Modal */}
+      <MatchPickerModal
+        open={matchPickerOpen}
+        selectedMatchId={selectedMatchId}
+        ticketCountByMatch={ticketCountByMatch}
+        onSelectMatch={(matchId) => {
+          setSelectedMatchId(matchId);
+        }}
+        onClose={() => setMatchPickerOpen(false)}
+      />
+
+      {/* Glassmorphic Digital Ticket & QR Confirmation Modal */}
+      <TicketModal
+        open={ticketModalOpen}
+        match={selectedMatch}
+        section={activeSection}
+        seat={activeSeat}
+        alreadyBooked={isSeatHeld}
+        onClose={() => setTicketModalOpen(false)}
+        onConfirmBooking={handleConfirmBooking}
+        onReleaseBooking={handleReleaseMatchSeat}
+      />
+    </div>
+  );
+}

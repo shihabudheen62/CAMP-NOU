@@ -1,0 +1,6 @@
+{
+  "name": "Norden Ice Hall",
+  "description": "Interactive 3D ice hockey arena seat-view Explorer and ticket booking experience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

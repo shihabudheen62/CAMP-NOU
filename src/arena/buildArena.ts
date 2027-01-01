@@ -11,6 +11,7 @@ import {
 import {
   PERIMETER_AD_SLIDE_COUNT,
   createBarcelonaGroundTexture,
+  createBlaugranaRimTexture,
   createCityWindowTexture,
   createFacadeTexture,
   createGoalNetTexture,
@@ -19,6 +20,8 @@ import {
   createPerimeterBoardTexture,
   createPitchRoughnessTexture,
   createPitchTexture,
+  createRoofInnerTexture,
+  createRoofOuterTexture,
 } from './textures';
 
 export interface InteractiveSeatMesh {
@@ -40,10 +43,12 @@ export interface InteractiveSeatMesh {
 export interface BuiltArena {
   root: THREE.Group;
   sectionHitMeshes: THREE.Mesh[];
+  roofHitMeshes: THREE.Mesh[];
   sectionOverlays: Map<string, THREE.Mesh>;
   sectionHighlightBorders: Map<string, THREE.LineLoop>;
   ledTextures: THREE.CanvasTexture[];
   updateLivingDetails: (elapsedSec: number, dt: number) => void;
+  setRoofOpen: (open: boolean) => void;
   rebuildActiveSectionSeats: (
     sectionId: string | null,
     heldSeatIds: Set<string>,
@@ -871,10 +876,13 @@ export function buildArena(
     boardTex.offset.x = (boardTex.offset.x + dt * 0.015) % 1;
   };
 
+  let updateRoofAnim: (dt: number) => void = () => {};
+
   const updateAllLiving = (elapsedSec: number, dt: number) => {
     updateLivingDetails(elapsedSec, dt);
     updateFireworks(elapsedSec, dt);
     updatePerimeterAds(elapsedSec, dt);
+    updateRoofAnim(dt);
   };
   updateFireworks(0, 0.016);
   updatePerimeterAds(0, 0);
@@ -1185,6 +1193,291 @@ export function buildArena(
       floodStripMat
     )
   );
+
+  // =========================================================
+  // 4B. RETRACTABLE SPOTIFY CAMP NOU ROOF CANOPY (Closed on first load -> animates open on click!)
+  // =========================================================
+  const roofCoverGroup = new THREE.Group();
+  root.add(roofCoverGroup);
+
+  const roofOuterTex = track(createRoofOuterTexture(maxAniso));
+  const roofInnerTex = track(createRoofInnerTexture(maxAniso));
+  const blaugranaRimTex = track(createBlaugranaRimTexture(maxAniso));
+
+  const ROOF_SEGS = 96;
+  const ROOF_RIB_COUNT = 48;
+  const CLOSED_OCULUS_OFF = 7.4;
+  const CLOSED_MID_OFF = 22.8;
+  const ROOF_RIM_OFF = outerOffset + 2.5;
+  const OPEN_OCULUS_OFF = outerOffset - 3.05;
+  const OPEN_MID_OFF = outerOffset - 2.15;
+
+  const updatePerimeterBandInPlace = (
+    geo: THREE.BufferGeometry,
+    offBot: number,
+    yBot: number,
+    offTop: number,
+    yTop: number,
+    segments: number
+  ) => {
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i <= segments; i++) {
+      const s = i / segments;
+      const pBot = sampleRoundedRect(offBot, s);
+      const pTop = sampleRoundedRect(offTop, s);
+      const idx = i * 2;
+      pos.setXYZ(idx, pBot.x, yBot, pBot.z);
+      pos.setXYZ(idx + 1, pTop.x, yTop, pTop.z);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+
+  // 1) Outer solid ribbed solar / Blaugrana canopy deck
+  const outerCoverGeo = track(
+    createPerimeterBandGeometry(CLOSED_MID_OFF, roofY + 2.35, ROOF_RIM_OFF, roofY + 0.52, ROOF_SEGS)
+  );
+  const outerCoverMat = track(
+    new THREE.MeshStandardMaterial({
+      map: roofOuterTex,
+      emissive: new THREE.Color(0x2a4173),
+      emissiveMap: roofOuterTex,
+      emissiveIntensity: 0.44,
+      roughness: 0.46,
+      metalness: 0.32,
+      transparent: true,
+      opacity: 1,
+      side: THREE.DoubleSide,
+    })
+  );
+  const outerCoverMesh = new THREE.Mesh(outerCoverGeo, outerCoverMat);
+  roofCoverGroup.add(outerCoverMesh);
+
+  // 2) Inner translucent pleated white PTFE tension-membrane canopy
+  const innerCoverGeo = track(
+    createPerimeterBandGeometry(CLOSED_OCULUS_OFF, roofY + 1.55, CLOSED_MID_OFF, roofY + 2.35, ROOF_SEGS)
+  );
+  const innerCoverMat = track(
+    new THREE.MeshStandardMaterial({
+      map: roofInnerTex,
+      emissive: new THREE.Color(0xc5d8f5),
+      emissiveMap: roofInnerTex,
+      emissiveIntensity: 0.38,
+      roughness: 0.48,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const innerCoverMesh = new THREE.Mesh(innerCoverGeo, innerCoverMat);
+  innerCoverMesh.renderOrder = 2;
+  roofCoverGroup.add(innerCoverMesh);
+
+  // 3) Inner oval oculus metallic compression ring
+  const oculusRingGeo = track(
+    createPerimeterBandGeometry(
+      CLOSED_OCULUS_OFF - 0.85,
+      roofY + 1.38,
+      CLOSED_OCULUS_OFF + 0.55,
+      roofY + 1.64,
+      ROOF_SEGS
+    )
+  );
+  const oculusRingMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xdbe5f5,
+      emissive: new THREE.Color(0x3a5282),
+      emissiveIntensity: 0.35,
+      roughness: 0.35,
+      metalness: 0.55,
+      transparent: true,
+      opacity: 1,
+      side: THREE.DoubleSide,
+    })
+  );
+  const oculusRingMesh = new THREE.Mesh(oculusRingGeo, oculusRingMat);
+  roofCoverGroup.add(oculusRingMesh);
+
+  // 4) Iconic 360-degree inner Blaugrana sky-halo LED screen hanging around the oculus opening
+  const oculusLedGeo = track(
+    createPerimeterBandGeometry(
+      CLOSED_OCULUS_OFF - 0.72,
+      roofY + 0.1,
+      CLOSED_OCULUS_OFF - 0.72,
+      roofY + 1.4,
+      ROOF_SEGS,
+      2
+    )
+  );
+  const oculusLedMat = track(
+    new THREE.MeshBasicMaterial({
+      map: ledTexClub,
+      transparent: true,
+      opacity: 0.96,
+      side: THREE.DoubleSide,
+    })
+  );
+  const oculusLedMesh = new THREE.Mesh(oculusLedGeo, oculusLedMat);
+  roofCoverGroup.add(oculusLedMesh);
+
+  // 5) Exterior Blaugrana crimson & royal-blue illuminated cornice fascia
+  const blaugranaRimGeo = track(
+    createPerimeterBandGeometry(outerOffset + 1.75, roofY - 1.1, ROOF_RIM_OFF + 0.08, roofY + 0.54, ROOF_SEGS)
+  );
+  const blaugranaRimMat = track(
+    new THREE.MeshBasicMaterial({
+      map: blaugranaRimTex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+    })
+  );
+  const blaugranaRimMesh = new THREE.Mesh(blaugranaRimGeo, blaugranaRimMat);
+  roofCoverGroup.add(blaugranaRimMesh);
+
+  // 6) 48 3D radial structural truss ribs telescoping cleanly outward during opening animation
+  const roofRibGeo = track(new THREE.BoxGeometry(0.28, 0.24, 1));
+  const roofRibMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xcfd9e8,
+      emissive: new THREE.Color(0x283a5c),
+      emissiveIntensity: 0.28,
+      roughness: 0.36,
+      metalness: 0.62,
+      transparent: true,
+      opacity: 0.96,
+    })
+  );
+  const roofRibsInst = new THREE.InstancedMesh(roofRibGeo, roofRibMat, ROOF_RIB_COUNT);
+  roofCoverGroup.add(roofRibsInst);
+
+  const roofRibStart = new THREE.Vector3();
+  const roofRibEnd = new THREE.Vector3();
+  const roofRibMid = new THREE.Vector3();
+  const roofRibDir = new THREE.Vector3();
+  const roofRibQuat = new THREE.Quaternion();
+  const zAxisVec = new THREE.Vector3(0, 0, 1);
+
+  const applyRoofState = (progress: number) => {
+    const p = THREE.MathUtils.clamp(progress, 0, 1);
+    if (p >= 0.999) {
+      roofCoverGroup.visible = false;
+      return;
+    }
+    roofCoverGroup.visible = true;
+
+    const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    const oculusOff = THREE.MathUtils.lerp(CLOSED_OCULUS_OFF, OPEN_OCULUS_OFF, ease);
+    const midOff = THREE.MathUtils.lerp(CLOSED_MID_OFF, OPEN_MID_OFF, ease);
+    const yOculus = THREE.MathUtils.lerp(roofY + 1.55, roofY + 0.42, ease);
+    const yMid = THREE.MathUtils.lerp(roofY + 2.35, roofY + 0.48, ease);
+    const yRim = THREE.MathUtils.lerp(roofY + 0.52, roofY + 0.36, ease);
+
+    updatePerimeterBandInPlace(outerCoverGeo, midOff, yMid, ROOF_RIM_OFF, yRim, ROOF_SEGS);
+    updatePerimeterBandInPlace(innerCoverGeo, oculusOff, yOculus, midOff, yMid, ROOF_SEGS);
+    updatePerimeterBandInPlace(
+      oculusRingGeo,
+      oculusOff - 0.85,
+      yOculus - 0.17,
+      oculusOff + 0.55,
+      yOculus + 0.09,
+      ROOF_SEGS
+    );
+    updatePerimeterBandInPlace(
+      oculusLedGeo,
+      oculusOff - 0.72,
+      yOculus - 1.45,
+      oculusOff - 0.72,
+      yOculus - 0.15,
+      ROOF_SEGS
+    );
+
+    // Update 48 3D structural ribs spanning from oculus ring to outer rim
+    for (let i = 0; i < ROOF_RIB_COUNT; i++) {
+      const s = i / ROOF_RIB_COUNT;
+      const pIn = sampleRoundedRect(oculusOff, s);
+      const pOut = sampleRoundedRect(ROOF_RIM_OFF - 0.25, s);
+      roofRibStart.set(pIn.x, yOculus + 0.14, pIn.z);
+      roofRibEnd.set(pOut.x, yRim + 0.18, pOut.z);
+      roofRibMid.addVectors(roofRibStart, roofRibEnd).multiplyScalar(0.5);
+      roofRibDir.subVectors(roofRibEnd, roofRibStart);
+      const len = Math.max(0.2, roofRibDir.length());
+      roofRibDir.divideScalar(len);
+      roofRibQuat.setFromUnitVectors(zAxisVec, roofRibDir);
+      dummy.position.copy(roofRibMid);
+      dummy.quaternion.copy(roofRibQuat);
+      dummy.scale.set(1, 1, len);
+      dummy.updateMatrix();
+      roofRibsInst.setMatrixAt(i, dummy.matrix);
+    }
+    roofRibsInst.instanceMatrix.needsUpdate = true;
+
+    const fade = ease < 0.74 ? 1 : Math.max(0, 1 - (ease - 0.74) / 0.26);
+    outerCoverMat.opacity = fade;
+    innerCoverMat.opacity = 0.88 * fade;
+    oculusRingMat.opacity = fade;
+    oculusLedMat.opacity = 0.96 * fade;
+    blaugranaRimMat.opacity = 0.92 * fade;
+    roofRibMat.opacity = 0.96 * fade;
+  };
+
+  let roofTargetOpen = false;
+  let roofProgress = 0;
+  let lastAppliedRoofProgress = -1;
+  const ROOF_OPEN_DURATION = 1.45;
+
+  const setRoofOpen = (open: boolean) => {
+    roofTargetOpen = open;
+  };
+
+  updateRoofAnim = (dt: number) => {
+    const target = roofTargetOpen ? 1 : 0;
+    if (Math.abs(roofProgress - target) > 0.0005) {
+      const step = dt / ROOF_OPEN_DURATION;
+      if (roofProgress < target) {
+        roofProgress = Math.min(target, roofProgress + step);
+      } else {
+        roofProgress = Math.max(target, roofProgress - step);
+      }
+    } else {
+      roofProgress = target;
+    }
+    if (Math.abs(roofProgress - lastAppliedRoofProgress) > 0.0004) {
+      applyRoofState(roofProgress);
+      lastAppliedRoofProgress = roofProgress;
+    }
+  };
+  applyRoofState(0);
+  lastAppliedRoofProgress = 0;
+
+  // Full-stadium invisible click proxy (layer 3) so clicking ANYWHERE on the covered stadium opens the roof!
+  const roofHitMat = track(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+  const roofHitMeshes: THREE.Mesh[] = [];
+  const roofTopHitMesh = new THREE.Mesh(
+    track(createPerimeterBandGeometry(0.1, roofY + 1.8, ROOF_RIM_OFF + 1.2, roofY + 0.6, 48)),
+    roofHitMat
+  );
+  roofTopHitMesh.layers.set(3);
+  root.add(roofTopHitMesh);
+  roofHitMeshes.push(roofTopHitMesh);
+
+  const roofCenterHitGeo = track(new THREE.PlaneGeometry(118, 84));
+  roofCenterHitGeo.rotateX(-Math.PI / 2);
+  const roofCenterHitMesh = new THREE.Mesh(roofCenterHitGeo, roofHitMat);
+  roofCenterHitMesh.position.y = roofY + 1.2;
+  roofCenterHitMesh.layers.set(3);
+  root.add(roofCenterHitMesh);
+  roofHitMeshes.push(roofCenterHitMesh);
+
+  const roofWallHitMesh = new THREE.Mesh(
+    track(createPerimeterBandGeometry(outerOffset + 1.8, 0, ROOF_RIM_OFF + 1.0, roofY + 1.0, 48)),
+    roofHitMat
+  );
+  roofWallHitMesh.layers.set(3);
+  root.add(roofWallHitMesh);
+  roofHitMeshes.push(roofWallHitMesh);
 
   // Procedural multi-bulb LED stadium floodlight face texture
   const lampFaceCanvas = document.createElement('canvas');
@@ -1924,10 +2217,12 @@ export function buildArena(
   return {
     root,
     sectionHitMeshes,
+    roofHitMeshes,
     sectionOverlays,
     sectionHighlightBorders,
     ledTextures: [ledTexClub, ledTexUpper],
     updateLivingDetails: updateAllLiving,
+    setRoofOpen,
     rebuildActiveSectionSeats,
     updateActiveSeatColors,
     updateSectionVisuals,

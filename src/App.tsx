@@ -26,6 +26,7 @@ export default function App() {
   const [matchPickerOpen, setMatchPickerOpen] = useState(false);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null);
+  const [roofOpen, setRoofOpen] = useState(false);
   const [resetToken, setResetToken] = useState(0);
 
   // Persisted booked keys (`${matchId}__${seatId}`) in localStorage; migrates legacy plain seatIds seamlessly
@@ -96,7 +97,12 @@ export default function App() {
 
   const isSeatHeld = activeSeat ? currentMatchHeldSeatIds.has(activeSeat.id) : false;
 
+  const handleOpenRoof = useCallback(() => {
+    setRoofOpen(true);
+  }, []);
+
   const handleSelectSection = useCallback((sectionId: string) => {
+    setRoofOpen(true);
     setActiveSectionId(sectionId);
     setActiveSeatId(null);
     setViewMode('section');
@@ -104,6 +110,7 @@ export default function App() {
   }, []);
 
   const handleSelectSeat = useCallback((sectionId: string, seatId: string) => {
+    setRoofOpen(true);
     setActiveSectionId(sectionId);
     setActiveSeatId(seatId);
     setViewMode('seat');
@@ -111,6 +118,7 @@ export default function App() {
   }, []);
 
   const handleJumpToBookedSeat = useCallback((matchId: string, sectionId: string, seatId: string) => {
+    setRoofOpen(true);
     setSelectedMatchId(matchId);
     setActiveSectionId(sectionId);
     setActiveSeatId(seatId);
@@ -148,6 +156,7 @@ export default function App() {
   }, [activeSeat]);
 
   const handleViewTicket = useCallback((matchId: string, sectionId: string, seatId: string) => {
+    setRoofOpen(true);
     setSelectedMatchId(matchId);
     setActiveSectionId(sectionId);
     setActiveSeatId(seatId);
@@ -190,6 +199,8 @@ export default function App() {
         activeSectionId={activeSectionId}
         activeSeatId={activeSeatId}
         heldSeatIds={currentMatchHeldSeatIds}
+        roofOpen={roofOpen}
+        onOpenRoof={handleOpenRoof}
         onHoverChange={setHoverAnchor}
         onSelectSection={handleSelectSection}
         onSelectSeat={handleSelectSeat}
@@ -425,6 +436,24 @@ export default function App() {
                 )}
               </button>
             </>
+          ) : viewMode === 'overview' && !roofOpen ? (
+            <button
+              type="button"
+              onClick={handleOpenRoof}
+              className="flex items-center gap-3.5 text-left"
+            >
+              <div className="font-display text-2xl font-bold leading-none tracking-[0.04em] text-[#f2b705] sm:text-3xl">
+                CAMP NOU
+              </div>
+              <div>
+                <div className="text-xs font-semibold tracking-[0.06em] text-[#f0f4fa]">
+                  RETRACTABLE ARENA CANOPY
+                </div>
+                <div className="text-[11px] text-[#a9bbd6]">
+                  Tap anywhere on the stadium to open the roof &amp; explore seats
+                </div>
+              </div>
+            </button>
           ) : (
             <>
               <div className="flex items-center gap-3.5 text-left">

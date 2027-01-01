@@ -732,3 +732,208 @@ export function createGoalNetTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+/**
+ * Generates the iconic renovated Spotify Camp Nou outer ribbed solar roof deck texture:
+ * deep slate-navy photovoltaic bays, metallic radial tension seams, scalloped structural ribs,
+ * and subtle Blaugrana crimson-to-blue perimeter night lighting wash.
+ */
+export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base metallic navy-slate solar canopy gradient (v=0 inner edge -> v=1 outer rim)
+  // Remember Canvas y=0 maps to UV v=1 (outer rim), y=h maps to UV v=0 (inner mid seam)
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+  baseGrad.addColorStop(0.0, '#162442');
+  baseGrad.addColorStop(0.16, '#1b2c4e');
+  baseGrad.addColorStop(0.65, '#1d2b49');
+  baseGrad.addColorStop(1.0, '#2a3b5c');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Iconic Blaugrana architectural night illumination washing across the outer roof bays
+  const blauGrad = ctx.createLinearGradient(0, 0, w, 0);
+  blauGrad.addColorStop(0.0, 'rgba(175, 24, 58, 0.34)');
+  blauGrad.addColorStop(0.24, 'rgba(195, 28, 66, 0.42)');
+  blauGrad.addColorStop(0.45, 'rgba(30, 88, 224, 0.36)');
+  blauGrad.addColorStop(0.72, 'rgba(26, 98, 242, 0.44)');
+  blauGrad.addColorStop(0.9, 'rgba(182, 24, 62, 0.38)');
+  blauGrad.addColorStop(1.0, 'rgba(175, 24, 58, 0.34)');
+  ctx.fillStyle = blauGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 48 scalloped architectural roof bays with radial structural ribs & solar panel cells
+  const bays = 48;
+  const bayW = w / bays;
+  for (let i = 0; i < bays; i++) {
+    const x0 = i * bayW;
+
+    // Curved pillow shading across each bay (bright center crown, shadowed valleys at ribs)
+    const bayGrad = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
+    bayGrad.addColorStop(0.0, 'rgba(5, 10, 22, 0.62)');
+    bayGrad.addColorStop(0.12, 'rgba(190, 215, 255, 0.14)');
+    bayGrad.addColorStop(0.5, 'rgba(230, 240, 255, 0.22)');
+    bayGrad.addColorStop(0.88, 'rgba(190, 215, 255, 0.14)');
+    bayGrad.addColorStop(1.0, 'rgba(5, 10, 22, 0.62)');
+    ctx.fillStyle = bayGrad;
+    ctx.fillRect(x0, 0, bayW, h);
+
+    // Fine photovoltaic solar-cell grid inside each bay
+    ctx.strokeStyle = 'rgba(165, 198, 245, 0.13)';
+    ctx.lineWidth = 1;
+    for (let sx = x0 + 6; sx < x0 + bayW - 4; sx += 10) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 26);
+      ctx.lineTo(sx, h - 14);
+      ctx.stroke();
+    }
+
+    // Bright structural radial steel truss seam
+    ctx.fillStyle = 'rgba(220, 232, 248, 0.56)';
+    ctx.fillRect(x0 - 1.5, 0, 3, h);
+  }
+
+  // Concentric purlin ring seams running around the stadium
+  ctx.strokeStyle = 'rgba(205, 220, 242, 0.22)';
+  ctx.lineWidth = 2;
+  for (let row = 1; row <= 10; row++) {
+    const ry = (row / 11) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, ry);
+    ctx.lineTo(w, ry);
+    ctx.stroke();
+  }
+
+  // Sleek crisp metallic outer cornice border (top of canvas = outer rim)
+  ctx.fillStyle = '#33486e';
+  ctx.fillRect(0, 0, w, 24);
+  ctx.fillStyle = 'rgba(230, 240, 255, 0.42)';
+  ctx.fillRect(0, 22, w, 4);
+
+  // Inner transition ring seam meeting the translucent inner canopy
+  ctx.fillStyle = 'rgba(235, 244, 255, 0.65)';
+  ctx.fillRect(0, h - 10, w, 10);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates the iconic translucent pleated white PTFE / glass inner membrane ring
+ * of Spotify Camp Nou, with crisp radial steel cables and glowing frosted sails so
+ * the stadium bowl & green pitch shine dramatically through the closed roof!
+ */
+export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Soft translucent white-ice architectural membrane (y=0 outer seam -> y=h inner oculus edge)
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+  baseGrad.addColorStop(0.0, 'rgba(222, 232, 246, 0.88)');
+  baseGrad.addColorStop(0.45, 'rgba(236, 242, 250, 0.72)');
+  baseGrad.addColorStop(0.85, 'rgba(244, 248, 255, 0.62)');
+  baseGrad.addColorStop(1.0, 'rgba(250, 252, 255, 0.92)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 48 pleated radial membrane sails with crisp tension-cable ribs (matching reference photos)
+  const bays = 48;
+  const bayW = w / bays;
+  for (let i = 0; i < bays; i++) {
+    const x0 = i * bayW;
+    // Pleated ridge & valley shading for architectural 3D tensioned fabric depth
+    const pleat = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
+    pleat.addColorStop(0.0, 'rgba(42, 58, 92, 0.55)');
+    pleat.addColorStop(0.14, 'rgba(255, 255, 255, 0.42)');
+    pleat.addColorStop(0.5, 'rgba(180, 200, 228, 0.16)');
+    pleat.addColorStop(0.86, 'rgba(255, 255, 255, 0.42)');
+    pleat.addColorStop(1.0, 'rgba(42, 58, 92, 0.55)');
+    ctx.fillStyle = pleat;
+    ctx.fillRect(x0, 0, bayW, h);
+
+    // Subtle secondary tension wire down bay center
+    ctx.fillStyle = 'rgba(120, 142, 178, 0.34)';
+    ctx.fillRect(x0 + bayW * 0.5 - 0.75, 0, 1.5, h);
+
+    // Bold bright primary radial tension cable rib
+    ctx.fillStyle = 'rgba(245, 250, 255, 0.92)';
+    ctx.fillRect(x0 - 2, 0, 4, h);
+  }
+
+  // Concentric glass-panel mullions
+  ctx.strokeStyle = 'rgba(110, 134, 170, 0.34)';
+  ctx.lineWidth = 2;
+  for (let row = 1; row <= 5; row++) {
+    const ry = (row / 6) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, ry);
+    ctx.lineTo(w, ry);
+    ctx.stroke();
+  }
+
+  // Sleek compression ring trim at inner oculus edge
+  ctx.fillStyle = 'rgba(225, 234, 248, 0.96)';
+  ctx.fillRect(0, h - 18, w, 18);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Glowing Blaugrana crimson-and-royal-blue perimeter facade/cornice accent ribbon.
+ */
+export function createBlaugranaRimTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0.0, '#d91e49');
+  g.addColorStop(0.28, '#ff2658');
+  g.addColorStop(0.48, '#266eff');
+  g.addColorStop(0.76, '#1458ff');
+  g.addColorStop(0.92, '#d91e49');
+  g.addColorStop(1.0, '#d91e49');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Bright central LED core strip
+  const v = ctx.createLinearGradient(0, 0, 0, h);
+  v.addColorStop(0.0, 'rgba(0,0,0,0.55)');
+  v.addColorStop(0.32, 'rgba(255,255,255,0.28)');
+  v.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+  v.addColorStop(0.68, 'rgba(255,255,255,0.22)');
+  v.addColorStop(1.0, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}

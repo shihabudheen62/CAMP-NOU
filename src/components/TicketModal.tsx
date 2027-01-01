@@ -231,13 +231,13 @@ export const TicketModal: React.FC<TicketModalProps> = ({
 
             {/* MIDDLE LAYER: Live Dynamic FC Barcelona Match Ticket aligned pixel-perfectly onto the reference card slot */}
             <div
-              className="absolute z-10 overflow-hidden rounded-[6px] shadow-[0_14px_30px_rgba(0,0,0,0.34),0_1px_0_rgba(255,255,255,0.45)_inset]"
+              className="absolute z-10 overflow-hidden rounded-[6px]"
               style={{
-                left: '58.28%',
-                top: '36.02%',
-                width: '73.1%',
-                height: '22.45%',
-                transform: 'translate(-50%, -50%) rotate(-2.97deg)',
+                left: '58.12%',
+                top: '36.12%',
+                width: '73.15%',
+                height: '22.62%',
+                transform: 'translate(-50%, -50%) rotate(-2.96deg)',
                 background:
                   'linear-gradient(128deg, #d7dce9 0%, #eaedf5 34%, #cfd7e8 68%, #dde2ee 100%)',
               }}

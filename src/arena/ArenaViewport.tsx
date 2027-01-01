@@ -25,6 +25,8 @@ interface ArenaViewportProps {
   activeSectionId: string | null;
   activeSeatId: string | null;
   heldSeatIds: Set<string>;
+  roofOpen: boolean;
+  onOpenRoof: () => void;
   onHoverChange: (anchor: HoverAnchor | null) => void;
   onSelectSection: (sectionId: string) => void;
   onSelectSeat: (sectionId: string, seatId: string) => void;
@@ -53,6 +55,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   activeSectionId,
   activeSeatId,
   heldSeatIds,
+  roofOpen,
+  onOpenRoof,
   onHoverChange,
   onSelectSection,
   onSelectSeat,
@@ -66,6 +70,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const activeSectionIdRef = useRef<string | null>(activeSectionId);
   const activeSeatIdRef = useRef<string | null>(activeSeatId);
   const heldSeatIdsRef = useRef<Set<string>>(heldSeatIds);
+  const roofOpenRef = useRef<boolean>(roofOpen);
+  const onOpenRoofRef = useRef(onOpenRoof);
   const onHoverChangeRef = useRef(onHoverChange);
   const onSelectSectionRef = useRef(onSelectSection);
   const onSelectSeatRef = useRef(onSelectSeat);
@@ -74,11 +80,14 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const transitionTriggerRef = useRef<(() => void) | null>(null);
   const rebuildSeatsTriggerRef = useRef<(() => void) | null>(null);
   const updateColorsTriggerRef = useRef<(() => void) | null>(null);
+  const updateRoofTriggerRef = useRef<((open: boolean) => void) | null>(null);
 
   viewModeRef.current = viewMode;
   activeSectionIdRef.current = activeSectionId;
   activeSeatIdRef.current = activeSeatId;
   heldSeatIdsRef.current = heldSeatIds;
+  roofOpenRef.current = roofOpen;
+  onOpenRoofRef.current = onOpenRoof;
   onHoverChangeRef.current = onHoverChange;
   onSelectSectionRef.current = onSelectSection;
   onSelectSeatRef.current = onSelectSeat;
@@ -92,6 +101,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   useEffect(() => {
     updateColorsTriggerRef.current?.();
   }, [heldSeatIds]);
+
+  useEffect(() => {
+    updateRoofTriggerRef.current?.(roofOpen);
+  }, [roofOpen]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -428,8 +441,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     updateColorsTriggerRef.current = () => {
       arena.updateActiveSeatColors(heldSeatIdsRef.current, hoveredSeatId);
     };
+    updateRoofTriggerRef.current = (open: boolean) => {
+      arena.setRoofOpen(open);
+    };
 
     // Initial state sync
+    arena.setRoofOpen(roofOpenRef.current);
     rebuildSeats();
     arena.updateSectionVisuals(null, null, viewModeRef.current === 'overview');
 
@@ -464,6 +481,19 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       raycaster.setFromCamera(pointerNDC, camera);
 
       if (mode === 'overview') {
+        if (!roofOpenRef.current) {
+          if (hoveredSectionId) {
+            hoveredSectionId = null;
+            arena.updateSectionVisuals(null, activeSectionIdRef.current, true);
+          }
+          onHoverChangeRef.current(null);
+          raycaster.layers.set(3);
+          const roofHits = raycaster.intersectObjects(arena.roofHitMeshes, false);
+          renderer.domElement.style.cursor =
+            roofHits.length > 0 ? 'pointer' : isPointerDown ? 'grabbing' : 'grab';
+          return;
+        }
+
         raycaster.layers.set(1);
         const hits = raycaster.intersectObjects(arena.sectionHitMeshes, false);
         const hitId = hits.length > 0 ? (hits[0].object.userData.sectionId as string) : null;
@@ -586,6 +616,21 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       raycaster.setFromCamera(pointerNDC, camera);
 
       if (mode === 'overview') {
+        if (!roofOpenRef.current) {
+          raycaster.layers.set(3);
+          const roofHits = raycaster.intersectObjects(arena.roofHitMeshes, false);
+          if (roofHits.length > 0) {
+            onOpenRoofRef.current();
+            return;
+          }
+          raycaster.layers.set(1);
+          const bowlHits = raycaster.intersectObjects(arena.sectionHitMeshes, false);
+          if (bowlHits.length > 0) {
+            onOpenRoofRef.current();
+          }
+          return;
+        }
+
         raycaster.layers.set(1);
         const hits = raycaster.intersectObjects(arena.sectionHitMeshes, false);
         if (hits.length > 0) {

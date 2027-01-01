@@ -1,4 +1,4 @@
-export type TierId = 'lower' | 'club' | 'upper';
+export type TierId = 'lower' | 'vip' | 'club' | 'upper';
 
 export type ViewMode = 'overview' | 'section' | 'seat';
 
@@ -51,26 +51,36 @@ export const RINK_HX = 42.0; // Pitch half-length
 export const RINK_HZ = 27.2; // Pitch half-width
 export const RINK_CR = 6.2;  // Subtle rounded inner stadium bowl corner radius
 
-// Concentric oval-rounded-rectangle Spotify Camp Nou 3-tier dimensions
+// Concentric oval-rounded-rectangle Spotify Camp Nou 3-tier + VIP Balcony Hospitality dimensions
 export const TIER_CONFIGS: Record<TierId, ArenaTierConfig> = {
   lower: {
     id: 'lower',
     label: '1st Tier',
     innerOffset: 5.2,
     rows: 11,
-    rowDepth: 0.96,
+    rowDepth: 0.78, // leaves clean 2.8m concourse ledge directly beneath 2nd Tier for VIP Boxes & Counter
     baseY: 1.4,
-    rowRise: 0.48,
+    rowRise: 0.44,
     seatHeight: 0.92,
+  },
+  vip: {
+    id: 'vip',
+    label: 'VIP Box',
+    innerOffset: 14.12,
+    rows: 2,
+    rowDepth: 0.88,
+    baseY: 6.55,
+    rowRise: 0.28,
+    seatHeight: 1.08,
   },
   club: {
     id: 'club',
     label: '2nd Tier',
-    innerOffset: 16.5,
+    innerOffset: 16.65,
     rows: 11, // slightly taller 2nd tier so the garnet->blue gradient, CAMP NOU & Spotify logo look bold and crisp
     rowDepth: 0.88,
-    baseY: 8.6,
-    rowRise: 0.56,
+    baseY: 9.3,
+    rowRise: 0.51,
     seatHeight: 0.95,
   },
   upper: {
@@ -85,7 +95,16 @@ export const TIER_CONFIGS: Record<TierId, ArenaTierConfig> = {
   },
 };
 
-export const TIER_ORDER: TierId[] = ['lower', 'club', 'upper'];
+export const TIER_ORDER: TierId[] = ['lower', 'vip', 'club', 'upper'];
+
+/** Returns formatted stadium gate label (VIP suites use exclusive VIP gates). */
+export function getSectionGateLabel(sectionId: string): string {
+  if (sectionId.startsWith('V')) {
+    return `VIP ${sectionId.slice(1)}`;
+  }
+  const num = Number(sectionId);
+  return String(Number.isFinite(num) ? 10 + (num % 18) : 14);
+}
 
 export function getRoundedRectPerimeter(offset: number): number {
   const halfStraightX = RINK_HX - RINK_CR;
@@ -323,6 +342,85 @@ function buildSectionDefinitions(): RawSectionDef[] {
     });
   }
 
+  // Exclusive Camp Nou VIP Hospitality Boxes & VIP Counter Suites:
+  // V1-V4 sit directly below the iconic yellow "CAMP NOU" mosaic on Lateral North; V5-V6 on Tribuna Central South.
+  const vipSuites: RawSectionDef[] = [
+    {
+      id: 'V1',
+      tier: 'vip',
+      sStart: 0.032,
+      sEnd: 0.076,
+      name: 'VIP Lounge West',
+      zoneLabel: 'CAMP NOU VIP LOUNGE · BOX 1',
+      description: 'Leather lounge armchairs, private VIP counter & gourmet catering',
+      price: 780,
+      seatsPerRow: 10,
+      openRate: 0.64,
+    },
+    {
+      id: 'V2',
+      tier: 'vip',
+      sStart: 0.079,
+      sEnd: 0.123,
+      name: 'Presidential VIP Box',
+      zoneLabel: 'PRESIDENTIAL VIP BOX · COUNTER',
+      description: 'Centerline directly beneath CAMP NOU, VIP hospitality bar & lounge',
+      price: 1150,
+      seatsPerRow: 10,
+      openRate: 0.68,
+    },
+    {
+      id: 'V3',
+      tier: 'vip',
+      sStart: 0.126,
+      sEnd: 0.170,
+      name: 'Legends VIP Suite',
+      zoneLabel: 'LEGENDS VIP SUITE · COUNTER',
+      description: 'Midfield executive leather seats with backlit VIP bar counter',
+      price: 1150,
+      seatsPerRow: 10,
+      openRate: 0.62,
+    },
+    {
+      id: 'V4',
+      tier: 'vip',
+      sStart: 0.173,
+      sEnd: 0.217,
+      name: 'VIP Lounge East',
+      zoneLabel: 'CAMP NOU VIP LOUNGE · BOX 4',
+      description: 'Elevated glass-balcony armchairs with full VIP lounge service',
+      price: 780,
+      seatsPerRow: 10,
+      openRate: 0.66,
+    },
+    {
+      id: 'V5',
+      tier: 'vip',
+      sStart: 0.566,
+      sEnd: 0.622,
+      name: 'Tribuna VIP East',
+      zoneLabel: 'TRIBUNA PRESIDENTIAL VIP · BOX 5',
+      description: 'Main stand director balcony directly above team dugouts',
+      price: 1250,
+      seatsPerRow: 12,
+      openRate: 0.58,
+    },
+    {
+      id: 'V6',
+      tier: 'vip',
+      sStart: 0.626,
+      sEnd: 0.682,
+      name: 'Tribuna VIP West',
+      zoneLabel: 'TRIBUNA PRESIDENTIAL VIP · BOX 6',
+      description: 'Executive armchairs, private VIP reception counter & champagne bar',
+      price: 1250,
+      seatsPerRow: 12,
+      openRate: 0.60,
+    },
+  ];
+
+  defs.push(...vipSuites);
+
   return defs;
 }
 
@@ -337,8 +435,11 @@ export const ARENA_SECTIONS: ArenaSection[] = buildSectionDefinitions().map((def
       const clusterWave = Math.sin(r * 0.85 + s * 0.5) * 0.22;
       let isAvailable = rand() + clusterWave < def.openRate;
 
-      // Guarantee hero seats in 205 (Row 5, Seat 13 and neighboring block)
+      // Guarantee hero seats in 205 (Row 5, Seat 13 and neighboring block) & prime VIP Presidential center seats
       if (def.id === '205' && r >= 3 && r <= 7 && s >= 10 && s <= 16) {
+        isAvailable = true;
+      }
+      if (def.tier === 'vip' && s >= 4 && s <= 7) {
         isAvailable = true;
       }
 
@@ -553,6 +654,11 @@ export function getSeatBaseHex(
   seatNum?: number,
   seatsPerRow?: number
 ): number {
+  if (tier === 'vip') {
+    // Rich imperial burgundy-gold executive leather armchairs for Camp Nou VIP Lounge & Presidential Boxes
+    return row === 1 ? 0xd9a726 : 0x7a1430;
+  }
+
   if (tier === 'lower') {
     // Rich uniform garnet-crimson lower bowl matching image 1
     const slight = seatNoise(s, row) * 0.08;

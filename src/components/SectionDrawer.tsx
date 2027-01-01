@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { Calendar, Check, Eye, MapPin, QrCode, Ticket, Trash2, X } from 'lucide-react';
-import { ARENA_SECTIONS, ArenaSection, TIER_CONFIGS, TierId } from '../arena/arenaData';
+import { Calendar, Check, Crown, Eye, MapPin, QrCode, Ticket, Trash2, X } from 'lucide-react';
+import { ARENA_SECTIONS, ArenaSection, TIER_CONFIGS, TierId, getSectionGateLabel } from '../arena/arenaData';
 import { MatchFixture, getMatchById, getMatchTicketPrice, parseBookingKey } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
@@ -30,7 +30,7 @@ interface HeldTicketItem {
   tierLabel: string;
   row: number;
   seat: number;
-  gate: number;
+  gate: string;
   price: number;
   ref: string;
 }
@@ -265,7 +265,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         tierLabel: TIER_CONFIGS[sec.tier].label,
         row,
         seat,
-        gate: 10 + (Number(sec.id) % 18),
+        gate: getSectionGateLabel(sec.id),
         price: getMatchTicketPrice(sec.price, match),
         ref: `${match.code}-${sec.id}-${String(row).padStart(2, '0')}${String(seat).padStart(2, '0')}`,
       });
@@ -278,7 +278,14 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
       tierFilter === 'all'
         ? ARENA_SECTIONS
         : ARENA_SECTIONS.filter((s) => s.tier === tierFilter);
-    return [...list].sort((a, b) => Number(a.id) - Number(b.id));
+    return [...list].sort((a, b) => {
+      const aVip = a.tier === 'vip';
+      const bVip = b.tier === 'vip';
+      if (aVip && !bVip) return -1;
+      if (!aVip && bVip) return 1;
+      if (aVip && bVip) return a.id.localeCompare(b.id, undefined, { numeric: true });
+      return Number(a.id) - Number(b.id);
+    });
   }, [tierFilter]);
 
   const totalHeldPrice = heldDetails.reduce((acc, s) => acc + s.price, 0);
@@ -473,10 +480,11 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         ) : (
           /* TAB 2: ALL STADIUM SECTIONS DIRECTORY */
           <>
-            <div className="flex items-center gap-1.5 border-b border-white/12 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/12 px-4 py-3">
               {(
                 [
                   { id: 'all', label: 'All' },
+                  { id: 'vip', label: 'VIP Box' },
                   { id: 'lower', label: '1st Tier' },
                   { id: 'club', label: '2nd Tier' },
                   { id: 'upper', label: '3rd Tier' },
@@ -486,12 +494,15 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setTierFilter(tab.id)}
-                  className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                     tierFilter === tab.id
                       ? 'bg-[#f2b705] text-[#09111f] shadow-md'
+                      : tab.id === 'vip'
+                      ? 'border border-[#f2b705]/45 bg-[#f2b705]/12 text-[#f6cf59] hover:bg-[#f2b705]/24'
                       : 'border border-white/14 bg-white/8 text-[#c9d6e8] hover:bg-white/16 hover:text-white'
                   }`}
                 >
+                  {tab.id === 'vip' && <Crown className="h-3 w-3" />}
                   {tab.label}
                 </button>
               ))}
@@ -500,6 +511,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             <div className="arena-scroll flex-1 overflow-y-auto px-3 py-2.5">
               {filteredSections.map((sec) => {
                 const isActive = sec.id === activeSectionId;
+                const isVip = sec.tier === 'vip';
                 const price = getMatchTicketPrice(sec.price, selectedMatch);
                 return (
                   <button
@@ -511,15 +523,27 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     }}
                     className={`mb-1.5 flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-all ${
                       isActive
-                        ? 'border border-[#f2b705]/55 bg-[#f2b705]/12 shadow-sm'
+                        ? 'border border-[#f2b705]/65 bg-[#f2b705]/16 shadow-sm'
+                        : isVip
+                        ? 'border border-[#f2b705]/28 bg-[#f2b705]/[0.06] hover:border-[#f2b705]/55 hover:bg-[#f2b705]/12'
                         : 'border border-transparent hover:border-white/12 hover:bg-white/8'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-display text-xl font-bold tabular-nums tracking-wide text-[#f4f6fa]">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`font-display text-xl font-bold tabular-nums tracking-wide ${
+                            isVip ? 'text-[#f6cf59]' : 'text-[#f4f6fa]'
+                          }`}
+                        >
                           {sec.id}
                         </span>
+                        {isVip && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#f2b705]/45 bg-[#f2b705]/16 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-[#f7cf54]">
+                            <Crown className="h-2.5 w-2.5" />
+                            VIP
+                          </span>
+                        )}
                         <span className="truncate text-xs text-[#c2d1e5]">
                           {sec.name} · {TIER_CONFIGS[sec.tier].label}
                         </span>

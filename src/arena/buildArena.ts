@@ -33,6 +33,8 @@ import {
   createPlazaRaysTexture,
   createRoofInnerTexture,
   createRoofOuterTexture,
+  createVipCounterWallTexture,
+  createVipFasciaSignTexture,
 } from './textures';
 
 export interface InteractiveSeatMesh {
@@ -476,6 +478,8 @@ export function buildArena(
   const cityWinTex = track(createCityWindowTexture());
   const dayCityWinTex = track(createDayCityWindowTexture());
   const poolTex = track(createLightPoolTexture());
+  const vipCounterWallTex = track(createVipCounterWallTexture(maxAniso));
+  const vipFasciaSignTex = track(createVipFasciaSignTexture(maxAniso));
 
   // =========================================================
   // 0. MATCH-TIME-SYNCED 360° BARCELONA SKY DOME (NIGHT / TWILIGHT / DUSK)
@@ -1651,6 +1655,7 @@ export function buildArena(
   );
 
   for (const tierId of TIER_ORDER) {
+    if (tierId === 'vip') continue; // Bespoke architectural VIP Balcony & Counter built below
     const t = TIER_CONFIGS[tierId];
     for (let r = 0; r < t.rows; r++) {
       const offIn = t.innerOffset + r * t.rowDepth;
@@ -1661,7 +1666,7 @@ export function buildArena(
         root.add(new THREE.Mesh(track(createPerimeterBandGeometry(offIn, y - t.rowRise, offIn, y, 160)), riserMat));
       }
     }
-    const wallH = tierId === 'lower' ? 1.4 : 1.9;
+    const wallH = tierId === 'lower' ? 1.4 : tierId === 'club' ? 0.85 : 1.9;
     root.add(
       new THREE.Mesh(
         track(createPerimeterBandGeometry(t.innerOffset - 0.14, t.baseY - wallH, t.innerOffset - 0.14, t.baseY + 0.18, 160)),
@@ -1670,12 +1675,306 @@ export function buildArena(
     );
   }
 
-  // Lower LED ribbon board (front of 2nd tier)
+  // Watertight 360° mid-concourse mezzanine deck & recessed gallery wall between 1st Tier and 2nd Tier
+  const midDeckMat = track(new THREE.MeshStandardMaterial({ color: 0x131d2e, roughness: 0.84, side: THREE.DoubleSide }));
+  const midWallMat = track(new THREE.MeshStandardMaterial({ color: 0x0b1424, roughness: 0.82, side: THREE.DoubleSide }));
+  root.add(
+    new THREE.Mesh(
+      track(createPerimeterBandGeometry(13.76, 5.8, 13.76, 6.50, 160)),
+      midWallMat
+    )
+  );
+  root.add(
+    new THREE.Mesh(
+      track(createPerimeterBandGeometry(13.76, 6.50, 16.66, 6.50, 160)),
+      midDeckMat
+    )
+  );
+  root.add(
+    new THREE.Mesh(
+      track(createPerimeterBandGeometry(16.54, 6.50, 16.54, 8.62, 160)),
+      midWallMat
+    )
+  );
+
+  // Lower LED ribbon board (front fascia of 2nd Tier directly crowning the VIP Balcony)
   const clubRibbon = new THREE.Mesh(
-    track(createPerimeterBandGeometry(TIER_CONFIGS.club.innerOffset - 0.18, 6.72, TIER_CONFIGS.club.innerOffset - 0.18, 8.42, 160)),
+    track(createPerimeterBandGeometry(TIER_CONFIGS.club.innerOffset - 0.18, 8.56, TIER_CONFIGS.club.innerOffset - 0.18, 9.20, 160)),
     track(new THREE.MeshBasicMaterial({ map: ledTexClub, side: THREE.DoubleSide }))
   );
   root.add(clubRibbon);
+
+  // =========================================================
+  // 3B. CAMP NOU VIP LOUNGE, PRESIDENTIAL BOXES & VIP COUNTER
+  //     (Directly beneath the yellow "CAMP NOU" lettering + Tribuna Central)
+  // =========================================================
+  const vipFloorMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x241d1a, roughness: 0.52, metalness: 0.12, side: THREE.DoubleSide })
+  );
+  const vipGoldTrimMat = track(
+    new THREE.MeshStandardMaterial({ color: 0xd9ad3c, roughness: 0.30, metalness: 0.78, side: THREE.DoubleSide })
+  );
+  const vipMarbleMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.24, metalness: 0.22, side: THREE.DoubleSide })
+  );
+  const vipGlassMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd4e6f8,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.12,
+      metalness: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const vipDividerGlassMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe8d5b0,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.24,
+      metalness: 0.18,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const vipCounterWallMat = track(
+    new THREE.MeshStandardMaterial({
+      map: vipCounterWallTex,
+      emissive: new THREE.Color(0xffdba0),
+      emissiveMap: vipCounterWallTex,
+      emissiveIntensity: 0.55,
+      roughness: 0.42,
+      metalness: 0.16,
+      side: THREE.DoubleSide,
+    })
+  );
+  const vipFasciaMat = track(
+    new THREE.MeshStandardMaterial({
+      map: vipFasciaSignTex,
+      emissive: new THREE.Color(0xffe4a8),
+      emissiveMap: vipFasciaSignTex,
+      emissiveIntensity: 0.42,
+      roughness: 0.38,
+      metalness: 0.26,
+      side: THREE.DoubleSide,
+    })
+  );
+  const vipUnderLedMat = track(
+    new THREE.MeshBasicMaterial({ color: 0xffd778, side: THREE.DoubleSide })
+  );
+  const vipDownlightMat = track(
+    new THREE.MeshBasicMaterial({ color: 0xffe4a4 })
+  );
+
+  const vipWings: Array<{ sStart: number; sEnd: number; dividers: number[] }> = [
+    // North Lateral Hero VIP Wing directly underneath "CAMP NOU" (Boxes V1, V2, V3, V4)
+    { sStart: 0.030, sEnd: 0.219, dividers: [0.030, 0.0775, 0.1245, 0.1715, 0.219] },
+    // South Tribuna Presidential VIP Wing directly above team dugouts (Boxes V5, V6)
+    { sStart: 0.564, sEnd: 0.684, dividers: [0.564, 0.624, 0.684] },
+  ];
+
+  const downlightPositions: Array<{ x: number; y: number; z: number }> = [];
+  const tableTransforms: Array<{ x: number; y: number; z: number; yaw: number }> = [];
+  const stanchionTransforms: Array<{ x: number; y: number; z: number }> = [];
+
+  for (const wing of vipWings) {
+    const segs = 36;
+    // 1) Elevated dark walnut/marble VIP Floor Deck & Row 2 step platform
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.86, 6.54, 15.00, 6.54, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipFloorMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(15.00, 6.54, 15.00, 6.82, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipMarbleMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(15.00, 6.82, 16.52, 6.82, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipFloorMat
+      )
+    );
+
+    // 2) Brushed Catalan-gold front deck nosing strip (immediately highlights the VIP terrace under CAMP NOU)
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.84, 6.38, 13.84, 6.58, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGoldTrimMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.84, 6.58, 14.02, 6.58, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGoldTrimMat
+      )
+    );
+
+    // 3) Frameless tinted glass front balustrade + brushed gold top rail
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.94, 6.56, 13.94, 7.36, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGlassMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.89, 7.36, 13.99, 7.42, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGoldTrimMat
+      )
+    );
+
+    // 4) Rear VIP Hospitality Counter / Champagne & Tapas Bar right behind Row 2
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(15.92, 6.82, 15.92, 7.78, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipMarbleMat
+      )
+    );
+    // Warm recessed under-counter golden LED accent bar
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(15.89, 7.71, 15.89, 7.77, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipUnderLedMat
+      )
+    );
+    // Brushed-gold marble bar counter top slab
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(15.86, 7.79, 16.46, 7.79, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGoldTrimMat
+      )
+    );
+    // Backlit VIP Lounge & Bar Rear Wall with VIP COUNTER signage & illuminated alcoves
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(16.48, 6.82, 16.48, 8.50, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipCounterWallMat
+      )
+    );
+
+    // 5) Warm VIP Lounge Ceiling Soffit & Gold-Framed Overhead VIP Header Sign directly below "CAMP NOU"
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(14.00, 8.50, 16.54, 8.50, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipFloorMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(14.00, 8.48, 14.00, 9.04, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipFasciaMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(createPerimeterBandGeometry(13.98, 8.44, 14.04, 8.50, segs, 1, wing.sStart, wing.sEnd, false)),
+        vipGoldTrimMat
+      )
+    );
+
+    // 6) Private VIP Suite Glass & Gold Partition Dividers
+    const divGlassGeo = track(new THREE.BoxGeometry(0.08, 1.88, 2.52));
+    const divFrameGeo = track(new THREE.BoxGeometry(0.12, 1.92, 0.08));
+    for (const ds of wing.dividers) {
+      const pMid = sampleRoundedRect(15.22, ds);
+      const yaw = Math.atan2(pMid.nx, pMid.nz);
+      const divGroup = new THREE.Group();
+      divGroup.position.set(pMid.x, 7.52, pMid.z);
+      divGroup.rotation.y = yaw;
+      divGroup.add(new THREE.Mesh(divGlassGeo, vipDividerGlassMat));
+      const frontPost = new THREE.Mesh(divFrameGeo, vipGoldTrimMat);
+      frontPost.position.z = -1.24;
+      divGroup.add(frontPost);
+      const backPost = new THREE.Mesh(divFrameGeo, vipGoldTrimMat);
+      backPost.position.z = 1.24;
+      divGroup.add(backPost);
+      root.add(divGroup);
+    }
+
+    // 7) Collect recessed ceiling downlights, glass rail stanchions & cocktail table positions
+    const lampCount = Math.round((wing.sEnd - wing.sStart) * 140);
+    for (let i = 0; i < lampCount; i++) {
+      const s = wing.sStart + ((i + 0.5) / lampCount) * (wing.sEnd - wing.sStart);
+      const pL = sampleRoundedRect(15.35, s);
+      downlightPositions.push({ x: pL.x, y: 8.47, z: pL.z });
+      const pRail = sampleRoundedRect(13.94, s);
+      stanchionTransforms.push({ x: pRail.x, y: 6.96, z: pRail.z });
+    }
+  }
+
+  // Place sleek marble-and-gold VIP side cocktail tables between pairs of VIP armchairs
+  for (const sec of ARENA_SECTIONS) {
+    if (sec.tier !== 'vip') continue;
+    for (let r = 1; r <= sec.rowCount; r++) {
+      for (let seatNum = 2; seatNum < sec.seatsPerRow; seatNum += 2) {
+        const pA = getSeatWorldPosition(sec, r, seatNum);
+        const pB = getSeatWorldPosition(sec, r, seatNum + 1);
+        tableTransforms.push({
+          x: (pA.x + pB.x) * 0.5,
+          y: pA.y,
+          z: (pA.z + pB.z) * 0.5,
+          yaw: pA.yawFacingRink,
+        });
+      }
+    }
+  }
+
+  // Instanced warm recessed VIP ceiling downlight pucks
+  const downlightGeo = track(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 8));
+  const downlightInst = new THREE.InstancedMesh(downlightGeo, vipDownlightMat, downlightPositions.length);
+  downlightPositions.forEach((lp, i) => {
+    dummy.position.set(lp.x, lp.y, lp.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    downlightInst.setMatrixAt(i, dummy.matrix);
+  });
+  downlightInst.instanceMatrix.needsUpdate = true;
+  downlightInst.computeBoundingSphere();
+  root.add(downlightInst);
+
+  // Instanced brushed-gold balustrade stanchions
+  const stanchionGeo = track(new THREE.CylinderGeometry(0.032, 0.032, 0.82, 6));
+  const stanchionInst = new THREE.InstancedMesh(stanchionGeo, vipGoldTrimMat, stanchionTransforms.length);
+  stanchionTransforms.forEach((sp, i) => {
+    dummy.position.set(sp.x, sp.y, sp.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    stanchionInst.setMatrixAt(i, dummy.matrix);
+  });
+  stanchionInst.instanceMatrix.needsUpdate = true;
+  stanchionInst.computeBoundingSphere();
+  root.add(stanchionInst);
+
+  // Instanced VIP side cocktail tables (gold pedestal + dark marble top)
+  const tblLegGeo = track(new THREE.CylinderGeometry(0.035, 0.08, 0.52, 8));
+  const tblTopGeo = track(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 12));
+  const tblLegInst = new THREE.InstancedMesh(tblLegGeo, vipGoldTrimMat, tableTransforms.length);
+  const tblTopInst = new THREE.InstancedMesh(tblTopGeo, vipMarbleMat, tableTransforms.length);
+  tableTransforms.forEach((tp, i) => {
+    dummy.position.set(tp.x, tp.y + 0.26, tp.z);
+    dummy.rotation.set(0, tp.yaw, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    tblLegInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(tp.x, tp.y + 0.54, tp.z);
+    dummy.updateMatrix();
+    tblTopInst.setMatrixAt(i, dummy.matrix);
+  });
+  tblLegInst.instanceMatrix.needsUpdate = true;
+  tblTopInst.instanceMatrix.needsUpdate = true;
+  tblLegInst.computeBoundingSphere();
+  tblTopInst.computeBoundingSphere();
+  root.add(tblLegInst);
+  root.add(tblTopInst);
 
   // Iconic Spotify Camp Nou double VIP glass hospitality ring between 2nd & 3rd tier
   const vipRingMat = track(
@@ -1705,7 +2004,7 @@ export function buildArena(
   const trimMat = track(new THREE.MeshBasicMaterial({ color: 0x9aa6b5, side: THREE.DoubleSide }));
   root.add(
     new THREE.Mesh(
-      track(createPerimeterBandGeometry(TIER_CONFIGS.club.innerOffset - 0.24, 6.62, TIER_CONFIGS.club.innerOffset - 0.04, 6.72, 160)),
+      track(createPerimeterBandGeometry(TIER_CONFIGS.club.innerOffset - 0.24, 8.48, TIER_CONFIGS.club.innerOffset - 0.04, 8.56, 160)),
       trimMat
     )
   );
@@ -1721,6 +2020,7 @@ export function buildArena(
   const aisleGeo = track(new THREE.BoxGeometry(0.18, 0.08, 0.36));
   const aislePts: Array<{ x: number; y: number; z: number; yaw: number }> = [];
   for (const sec of ARENA_SECTIONS) {
+    if (sec.tier === 'vip') continue;
     const t = TIER_CONFIGS[sec.tier];
     for (let r = 0; r < t.rows; r += 2) {
       const p = sampleRoundedRect(t.innerOffset + r * t.rowDepth + 0.45, sec.sStart);
@@ -2657,6 +2957,10 @@ export function buildArena(
     floodRingLightMat.color.lerpColors(_colNightFlood, _colDayFlood, df);
     floodRingGlowMat.opacity = 0.28 * nf;
     floodRingGlowMesh.visible = nf > 0.02;
+
+    vipCounterWallMat.emissiveIntensity = 0.55 * nf + 0.14 * df;
+    vipFasciaMat.emissiveIntensity = 0.42 * nf + 0.08 * df;
+    vipRingMat.emissiveIntensity = 0.36 * nf + 0.06 * df;
   };
   applyTimeOfDayMaterials(0);
 
@@ -2683,19 +2987,21 @@ export function buildArena(
 
   for (const sec of ARENA_SECTIONS) {
     const indices: number[] = [];
+    const isVipSec = sec.tier === 'vip';
     for (const st of sec.seats) {
       const wp = getSeatWorldPosition(sec, st.row, st.seat);
 
-      // Gently reclined rounded ergonomic backrest
-      dummy.position.set(wp.x + wp.nx * 0.21, wp.y + 0.54, wp.z + wp.nz * 0.21);
+      // Gently reclined rounded ergonomic backrest (wider plush lounge backrest for VIP Boxes!)
+      dummy.position.set(wp.x + wp.nx * 0.21, wp.y + (isVipSec ? 0.60 : 0.54), wp.z + wp.nz * 0.21);
       dummy.rotation.set(-0.12, wp.yawFacingRink, 0, 'YXZ');
-      dummy.scale.setScalar(1);
+      dummy.scale.set(isVipSec ? 1.28 : 1, isVipSec ? 1.18 : 1, isVipSec ? 1.22 : 1);
       dummy.updateMatrix();
       allBacksInst.setMatrixAt(idxCounter, dummy.matrix);
 
       // Rounded cushioned seat pan
-      dummy.position.set(wp.x, wp.y + 0.27, wp.z);
+      dummy.position.set(wp.x, wp.y + (isVipSec ? 0.30 : 0.27), wp.z);
       dummy.rotation.set(0, wp.yawFacingRink, 0, 'YXZ');
+      dummy.scale.set(isVipSec ? 1.28 : 1, isVipSec ? 1.14 : 1, isVipSec ? 1.18 : 1);
       dummy.updateMatrix();
       allBasesInst.setMatrixAt(idxCounter, dummy.matrix);
 
@@ -2965,16 +3271,18 @@ export function buildArena(
     const prevSec = ARENA_SECTIONS.find((s) => s.id === hiddenSectionId);
     const idxs = seatInstanceIndexMap.get(hiddenSectionId);
     if (prevSec && idxs) {
+      const isVipPrev = prevSec.tier === 'vip';
       idxs.forEach((instIdx, j) => {
         const st = prevSec.seats[j];
         const wp = getSeatWorldPosition(prevSec, st.row, st.seat);
-        dummy.position.set(wp.x + wp.nx * 0.21, wp.y + 0.54, wp.z + wp.nz * 0.21);
+        dummy.position.set(wp.x + wp.nx * 0.21, wp.y + (isVipPrev ? 0.60 : 0.54), wp.z + wp.nz * 0.21);
         dummy.rotation.set(-0.12, wp.yawFacingRink, 0, 'YXZ');
-        dummy.scale.setScalar(1);
+        dummy.scale.set(isVipPrev ? 1.28 : 1, isVipPrev ? 1.18 : 1, isVipPrev ? 1.22 : 1);
         dummy.updateMatrix();
         allBacksInst.setMatrixAt(instIdx, dummy.matrix);
-        dummy.position.set(wp.x, wp.y + 0.27, wp.z);
+        dummy.position.set(wp.x, wp.y + (isVipPrev ? 0.30 : 0.27), wp.z);
         dummy.rotation.set(0, wp.yawFacingRink, 0, 'YXZ');
+        dummy.scale.set(isVipPrev ? 1.28 : 1, isVipPrev ? 1.14 : 1, isVipPrev ? 1.18 : 1);
         dummy.updateMatrix();
         allBasesInst.setMatrixAt(instIdx, dummy.matrix);
       });
@@ -3064,6 +3372,7 @@ export function buildArena(
     }
 
     const built: InteractiveSeatMesh[] = [];
+    const isVipSection = sec.tier === 'vip';
     for (const st of sec.seats) {
       const wp = getSeatWorldPosition(sec, st.row, st.seat);
       const seatGroup = new THREE.Group();
@@ -3071,29 +3380,51 @@ export function buildArena(
       seatGroup.position.copy(basePos);
       seatGroup.rotation.y = wp.yawFacingRink;
 
-      const backMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.54, metalness: 0.04 });
-      const cushMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.58, metalness: 0.04 });
+      const backMat = new THREE.MeshStandardMaterial({
+        color: COLOR_FREE,
+        roughness: isVipSection ? 0.42 : 0.54,
+        metalness: isVipSection ? 0.08 : 0.04,
+      });
+      const cushMat = new THREE.MeshStandardMaterial({
+        color: COLOR_FREE,
+        roughness: isVipSection ? 0.46 : 0.58,
+        metalness: isVipSection ? 0.06 : 0.04,
+      });
 
-      // Rounded reclined stadium backrest
+      // Rounded reclined stadium backrest (wide plush executive VIP leather lounge armchair for VIP Boxes!)
       const backrest = new THREE.Mesh(detailBackGeo, backMat);
-      backrest.position.set(0, 0.59, -0.2);
+      backrest.position.set(0, isVipSection ? 0.64 : 0.59, -0.2);
       backrest.rotation.x = -0.14;
+      if (isVipSection) backrest.scale.set(1.26, 1.18, 1.24);
       seatGroup.add(backrest);
 
       // Rounded contoured seat cushion
       const cushion = new THREE.Mesh(detailCushionGeo, cushMat);
-      cushion.position.set(0, 0.28, 0.03);
+      cushion.position.set(0, isVipSection ? 0.30 : 0.28, 0.03);
+      if (isVipSection) cushion.scale.set(1.26, 1.16, 1.18);
       seatGroup.add(cushion);
 
-      // Sculpted dark metallic armrests & side pedestal legs
+      // Sculpted armrests & pedestal legs (brushed Catalan gold trim on VIP lounge armchairs!)
+      const activeFrameMat = isVipSection ? vipGoldTrimMat : frameMat;
+      const armOffsetX = isVipSection ? 0.38 : 0.315;
       for (const side of [-1, 1]) {
-        const arm = new THREE.Mesh(armrestGeo, frameMat);
-        arm.position.set(side * 0.315, 0.46, -0.02);
+        const arm = new THREE.Mesh(armrestGeo, activeFrameMat);
+        arm.position.set(side * armOffsetX, isVipSection ? 0.50 : 0.46, -0.02);
+        if (isVipSection) arm.scale.set(1.35, 1.25, 1.15);
         seatGroup.add(arm);
 
-        const leg = new THREE.Mesh(legGeo, frameMat);
-        leg.position.set(side * 0.29, 0.22, -0.1);
+        const leg = new THREE.Mesh(legGeo, activeFrameMat);
+        leg.position.set(side * (armOffsetX - 0.03), 0.23, -0.1);
         seatGroup.add(leg);
+      }
+
+      // Plush VIP headrest gold bolster accent
+      if (isVipSection) {
+        const bolster = new THREE.Mesh(armrestGeo, vipGoldTrimMat);
+        bolster.rotation.y = Math.PI / 2;
+        bolster.scale.set(0.85, 0.85, 1.65);
+        bolster.position.set(0, 0.99, -0.25);
+        seatGroup.add(bolster);
       }
 
       // Place a colorful seated fan on every already-taken seat (leaves user's own booked seat open & easy to spot!)

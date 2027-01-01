@@ -1626,3 +1626,154 @@ export function createDayRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTe
   tex.needsUpdate = true;
   return tex;
 }
+
+/**
+ * Generates the backlit architectural rear hospitality bar & VIP counter wall texture
+ * behind the Camp Nou VIP Lounge armchairs (warm walnut slats, illuminated golden niches,
+ * glassware shelves, and crisp VIP LOUNGE / VIP COUNTER branding).
+ */
+export function createVipCounterWallTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich architectural dark walnut & obsidian lounge paneling
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#131620');
+  bg.addColorStop(0.45, '#1e1b24');
+  bg.addColorStop(1.0, '#0e1017');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine vertical walnut & brushed-brass fluted architectural slats
+  for (let x = 0; x < w; x += 14) {
+    ctx.fillStyle = x % 28 === 0 ? 'rgba(218, 174, 88, 0.14)' : 'rgba(62, 46, 36, 0.36)';
+    ctx.fillRect(x, 0, 5, h);
+  }
+
+  // 4 illuminated golden VIP hospitality bar alcoves across the gallery
+  const bays = 4;
+  const bayW = w / bays;
+  const labels = ['VIP LOUNGE · BOX 1', 'PRESIDENTIAL VIP COUNTER', 'LEGENDS VIP COUNTER', 'VIP LOUNGE · BOX 4'];
+
+  for (let i = 0; i < bays; i++) {
+    const bx = i * bayW;
+
+    // Warm golden backlit hospitality bar niche
+    const nicheX = bx + 36;
+    const nicheW = bayW - 72;
+    const nicheY = 66;
+    const nicheH = 148;
+    const ng = ctx.createLinearGradient(0, nicheY, 0, nicheY + nicheH);
+    ng.addColorStop(0.0, 'rgba(255, 224, 150, 0.44)');
+    ng.addColorStop(0.35, 'rgba(214, 152, 68, 0.28)');
+    ng.addColorStop(0.85, 'rgba(138, 72, 34, 0.24)');
+    ng.addColorStop(1.0, 'rgba(28, 20, 18, 0.55)');
+    ctx.fillStyle = ng;
+    ctx.fillRect(nicheX, nicheY, nicheW, nicheH);
+
+    // Metallic gold trim frame around each VIP bar alcove
+    ctx.strokeStyle = '#e5b84b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(nicheX, nicheY, nicheW, nicheH);
+
+    // Two backlit glass hospitality display shelves with subtle glassware silhouettes
+    for (const sy of [nicheY + 52, nicheY + 104]) {
+      ctx.fillStyle = 'rgba(255, 236, 184, 0.72)';
+      ctx.fillRect(nicheX + 8, sy, nicheW - 16, 4);
+      for (let gx = nicheX + 24; gx < nicheX + nicheW - 28; gx += 32) {
+        const bottleH = 22 + ((gx + i * 17) % 14);
+        ctx.fillStyle = 'rgba(28, 20, 18, 0.65)';
+        ctx.fillRect(gx, sy - bottleH, 10, bottleH);
+        ctx.fillStyle = 'rgba(255, 230, 165, 0.35)';
+        ctx.fillRect(gx + 2, sy - bottleH + 4, 2, bottleH - 8);
+      }
+    }
+
+    // Crisp metallic-gold backlit VIP counter signage header
+    ctx.fillStyle = '#0d1424';
+    ctx.fillRect(nicheX, 14, nicheW, 42);
+    ctx.strokeStyle = '#e8bd52';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(nicheX, 14, nicheW, 42);
+
+    ctx.fillStyle = '#f6d167';
+    ctx.font = '800 24px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[i], bx + bayW / 2, 36);
+  }
+
+  // Subtle Blaugrana accent ribbon along lower dado
+  ctx.fillStyle = '#8a1834';
+  ctx.fillRect(0, h - 18, w, 9);
+  ctx.fillStyle = '#14449c';
+  ctx.fillRect(0, h - 9, w, 9);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates the sleek brushed-gold & deep-navy VIP Lounge fascia header banner
+ * mounted cleanly above the Camp Nou VIP Balcony directly underneath "CAMP NOU".
+ */
+export function createVipFasciaSignTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Deep obsidian-navy luxury fascia background
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0.0, '#091224');
+  g.addColorStop(0.5, '#121f3a');
+  g.addColorStop(1.0, '#091224');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Brushed Catalan gold top & bottom framing strips
+  ctx.fillStyle = '#e5b84b';
+  ctx.fillRect(0, 0, w, 8);
+  ctx.fillRect(0, h - 8, w, 8);
+
+  // Subtle garnet accent pin-line
+  ctx.fillStyle = '#9c1b3b';
+  ctx.fillRect(0, 8, w, 4);
+  ctx.fillRect(0, h - 12, w, 4);
+
+  const items = [
+    '★  VIP BOX 1  ·  LOUNGE',
+    '★  PRESIDENTIAL VIP COUNTER  ★',
+    '★  LEGENDS VIP SUITE  ★',
+    '★  VIP BOX 4  ·  LOUNGE',
+  ];
+  const slotW = w / items.length;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 44px "Barlow Condensed", Arial, sans-serif';
+
+  items.forEach((txt, idx) => {
+    const cx = (idx + 0.5) * slotW;
+    ctx.fillStyle = idx === 1 || idx === 2 ? '#f7cf54' : '#eef2f7';
+    ctx.fillText(txt, cx, h / 2 + 2);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}

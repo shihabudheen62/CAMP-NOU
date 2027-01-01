@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, QrCode, ScanLine, Ticket, X } from 'lucide-react';
-import { ArenaSection, SeatRecord, TIER_CONFIGS } from '../arena/arenaData';
+import { ArenaSection, SeatRecord, TIER_CONFIGS, getSectionGateLabel } from '../arena/arenaData';
 import { MatchFixture, getMatchTicketPrice } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
@@ -71,10 +71,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({
       ? `${match.code}-${section.id}-${String(seat.row).padStart(2, '0')}${String(seat.seat).padStart(2, '0')}`
       : '';
 
-  const gateNumber = section ? 10 + (Number(section.id) % 18) : 14;
+  const gateNumber = section ? getSectionGateLabel(section.id) : '14';
+  const isVipSeat = section?.tier === 'vip';
   const barcodeDigits = useMemo(() => {
     if (!section || !seat) return '1402385000';
-    return `14${match.code}${section.id}${String(seat.row).padStart(2, '0')}${String(seat.seat).padStart(2, '0')}${gateNumber}`;
+    return `14${match.code}${section.id}${String(seat.row).padStart(2, '0')}${String(seat.seat).padStart(2, '0')}${gateNumber.replace(/\s+/g, '')}`;
   }, [match.code, section, seat, gateNumber]);
 
   const barcodeBars = useMemo(() => buildBarcodeBars(barcodeDigits), [barcodeDigits]);
@@ -325,7 +326,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                     <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
                       <div>
                         <div className="inline-block rounded-sm bg-[#101627] px-1.5 py-[1px] text-[5px] font-bold uppercase tracking-[0.12em] text-white sm:text-[7px]">
-                          {match.competition} · MATCH PASS
+                          {match.competition} · {isVipSeat ? 'VIP HOSPITALITY PASS' : 'MATCH PASS'}
                         </div>
                         <div className="mt-0.5 truncate font-display text-[11px] font-extrabold uppercase leading-none tracking-[0.02em] text-[#0c1426] sm:text-[17px]">
                           FC BARCELONA v {match.opponent}

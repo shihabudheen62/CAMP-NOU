@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Calendar, Check, ChevronDown, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Crown, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
 import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
 import { TimeOfDayMode } from './arena/buildArena';
@@ -520,7 +520,7 @@ export default function App() {
 
       {/* Bottom Contextual Readout & Booking Bar */}
       <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-end justify-end gap-3 px-4 pb-4 sm:flex-row sm:items-end sm:justify-between sm:px-7 sm:pb-6">
-        <div className="pointer-events-auto hidden sm:block">
+        <div className="pointer-events-auto hidden items-center gap-2.5 sm:flex">
           <button
             type="button"
             onClick={() => {
@@ -540,6 +540,22 @@ export default function App() {
                 {bookedKeys.size}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              ensureAnthemPlaying();
+              handleSelectSection('V2');
+            }}
+            className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all ${
+              activeSection?.tier === 'vip'
+                ? 'border-[#f2b705] bg-[#f2b705] text-[#09111f]'
+                : 'border-[#f2b705]/55 bg-[#121e36]/74 text-[#f6cf59] hover:border-[#f2b705] hover:bg-[#f2b705] hover:text-[#09111f]'
+            }`}
+          >
+            <Crown className="h-3.5 w-3.5" />
+            <span>VIP Lounge</span>
           </button>
         </div>
 

@@ -335,13 +335,14 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       const seatCenter = sampleRoundedRect(midRowOffset, sMid);
 
       // Pull back slightly on portrait/mobile screens so more seats & rows fit cleanly
-      const baseDist = sec.tier === 'upper' ? 28 : sec.tier === 'club' ? 22 : 17.5;
+      const baseDist =
+        sec.tier === 'vip' ? 12.2 : sec.tier === 'upper' ? 28 : sec.tier === 'club' ? 22 : 17.5;
       const distInward = camera.aspect < 1.15 ? baseDist * 1.28 : baseDist;
-      const fov = camera.aspect < 1.15 ? 54 : 48;
+      const fov = camera.aspect < 1.15 ? 54 : sec.tier === 'vip' ? 46 : 48;
 
       const camX = seatCenter.x - seatCenter.nx * distInward;
       const camZ = seatCenter.z - seatCenter.nz * distInward;
-      const camY = midY + 1.2;
+      const camY = sec.tier === 'vip' ? midY + 0.85 : midY + 1.2;
 
       return {
         center: new THREE.Vector3(seatCenter.x, midY, seatCenter.z),

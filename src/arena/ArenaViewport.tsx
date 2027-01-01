@@ -40,8 +40,8 @@ const _v3B = new THREE.Vector3();
 const _v3Proj = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-const OVERVIEW_CAM_POS = new THREE.Vector3(-48, 98, 138);
-const OVERVIEW_TARGET = new THREE.Vector3(2, 4.5, -2);
+const OVERVIEW_CAM_POS = new THREE.Vector3(-42, 108, 158);
+const OVERVIEW_TARGET = new THREE.Vector3(0, 6.0, -2);
 const OVERVIEW_BASE_OFFSET = OVERVIEW_CAM_POS.clone().sub(OVERVIEW_TARGET);
 
 /** Keep desktop framing identical; zoom out cleanly on narrow/mobile viewports so the stadium never clips. */
@@ -187,10 +187,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 58;
-    controls.maxDistance = initialAspect < 1.15 ? 360 : 260;
+    controls.minDistance = 72;
+    controls.maxDistance = initialAspect < 1.15 ? 380 : 285;
     controls.minPolarAngle = 0.2;
-    controls.maxPolarAngle = Math.PI / 2 - 0.14;
+    controls.maxPolarAngle = Math.PI / 2 - 0.08;
     controls.target.copy(OVERVIEW_TARGET);
     controls.enablePan = false;
     controls.update();
@@ -204,10 +204,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     keyLight.castShadow = !isSoftwareGl;
     if (keyLight.castShadow) {
       keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.left = -95;
-      keyLight.shadow.camera.right = 95;
-      keyLight.shadow.camera.top = 95;
-      keyLight.shadow.camera.bottom = -95;
+      keyLight.shadow.camera.left = -115;
+      keyLight.shadow.camera.right = 115;
+      keyLight.shadow.camera.top = 115;
+      keyLight.shadow.camera.bottom = -115;
       keyLight.shadow.bias = -0.0006;
       keyLight.shadow.normalBias = 0.03;
     }
@@ -713,7 +713,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         currentOverviewPos.x - OVERVIEW_TARGET.x,
         currentOverviewPos.z - OVERVIEW_TARGET.z
       );
-      controls.maxDistance = aspect < 1.15 ? 360 : 260;
+      controls.maxDistance = aspect < 1.15 ? 380 : 285;
       if (viewModeRef.current === 'overview' && autoOrbitActive && !isTransitioning) {
         goalPos.copy(currentOverviewPos);
       }

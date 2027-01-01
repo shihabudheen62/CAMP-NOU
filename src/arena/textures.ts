@@ -489,72 +489,262 @@ export function createPerimeterBoardTexture(maxAnisotropy: number): THREE.Canvas
 }
 
 /**
- * Generates Camp Nou's iconic pale-concrete open-terrace exterior facade
- * with warm glowing golden concourse corridors behind vertical/ribbed colonnades.
+ * Generates the renovated Spotify Camp Nou recessed architectural open-air concourse wall
+ * behind the 3 cantilevered horizontal terrace rings (sleek smoked glass + warm crimson/amber night gallery glow).
  */
 export function createFacadeTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 1024;
+  const w = 2048;
   const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Pale warm Mediterranean concrete shell
-  ctx.fillStyle = '#383d4a';
+  // Sleek dark architectural smoked-glass facade base
+  ctx.fillStyle = '#0a0f1a';
   ctx.fillRect(0, 0, w, h);
 
-  // 3 horizontal glowing stadium concourse galleries
-  const bands = [
-    { y: 46, hh: 92, c1: '#ffd996', c2: '#be8346' },
-    { y: 184, hh: 112, c1: '#ffe2ad', c2: '#c98849' },
-    { y: 342, hh: 108, c1: '#e6b877', c2: '#8e5e32' },
+  // Deterministic pseudo-random helper so lit rooms look organic and non-repetitive
+  const rand = (seed: number) => {
+    const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // 3 recessed horizontal smoked-glass galleries between the cantilevered decks
+  const galleries = [
+    { y: 34, hh: 114, id: 1 },
+    { y: 194, hh: 114, id: 2 },
+    { y: 354, hh: 118, id: 3 },
   ];
 
-  for (const band of bands) {
-    const g = ctx.createLinearGradient(0, band.y, 0, band.y + band.hh);
-    g.addColorStop(0, band.c1);
-    g.addColorStop(0.7, band.c2);
-    g.addColorStop(1, '#2b2421');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, band.y, w, band.hh);
+  const paneW = 24;
+  const cols = Math.floor(w / paneW);
 
-    // Subtle concourse crowd / bay silhouettes
-    for (let x = 0; x < w; x += 64) {
-      if (Math.random() > 0.25) {
-        ctx.fillStyle = `rgba(255, 240, 200, ${0.12 + Math.random() * 0.14})`;
-        ctx.fillRect(x + 8, band.y + 8, 46, band.hh - 16);
-      } else {
-        ctx.fillStyle = 'rgba(18, 26, 40, 0.38)';
-        ctx.fillRect(x, band.y, 64, band.hh);
+  for (const gal of galleries) {
+    // Deep smoked-glass base gradient
+    const g = ctx.createLinearGradient(0, gal.y, 0, gal.y + gal.hh);
+    g.addColorStop(0.0, '#070b14');
+    g.addColorStop(0.35, '#0f1728');
+    g.addColorStop(0.85, '#0c1322');
+    g.addColorStop(1.0, '#060a12');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, gal.y, w, gal.hh);
+
+    // Random illuminated interior rooms, VIP lounges & concourse bays behind the smoked glass
+    let col = 0;
+    while (col < cols) {
+      const rRoll = rand(gal.id * 919 + col * 37);
+      const span = rRoll > 0.84 ? 3 : rRoll > 0.66 ? 2 : 1;
+      const litRoll = rand(gal.id * 431 + col * 73 + 11);
+
+      if (litRoll > 0.56) {
+        // Choose realistic architectural night light temperature
+        const tempRoll = rand(gal.id * 173 + col * 59 + 5);
+        const brightness = 0.58 + rand(gal.id * 293 + col * 41) * 0.42;
+
+        let topCol = '#fff6dc';
+        let midCol = '#ffca6b';
+        let botCol = '#8a521f';
+        if (tempRoll < 0.48) {
+          // Warm golden-amber VIP lounge / concourse light
+          topCol = '#fff4d4';
+          midCol = '#ffc766';
+          botCol = '#7a491c';
+        } else if (tempRoll < 0.78) {
+          // Warm ivory interior gallery light
+          topCol = '#ffffff';
+          midCol = '#f2e0be';
+          botCol = '#6e5c45';
+        } else if (tempRoll < 0.91) {
+          // Crisp modern cool-white LED glass bay
+          topCol = '#ffffff';
+          midCol = '#cfe7ff';
+          botCol = '#40608a';
+        } else if (tempRoll < 0.96) {
+          // Subtle FC Barcelona crimson hospitality glow
+          topCol = '#ffd6e4';
+          midCol = '#f05482';
+          botCol = '#5c1834';
+        } else {
+          // Subtle FC Barcelona electric-blue hospitality glow
+          topCol = '#d6e9ff';
+          midCol = '#4c94ff';
+          botCol = '#18366e';
+        }
+
+        const x0 = col * paneW + 3;
+        const bw = span * paneW - 6;
+        const wy = gal.y + 14;
+        const wh = gal.hh - 26;
+
+        ctx.save();
+        ctx.globalAlpha = brightness;
+        const lg = ctx.createLinearGradient(0, wy, 0, wy + wh);
+        lg.addColorStop(0.0, topCol);
+        lg.addColorStop(0.24, midCol);
+        lg.addColorStop(0.76, botCol);
+        lg.addColorStop(1.0, '#101622');
+        ctx.fillStyle = lg;
+        ctx.fillRect(x0, wy, bw, wh);
+
+        // Bright recessed interior ceiling light bar
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.fillRect(x0 + 2, wy + 2, Math.max(2, bw - 4), 5);
+
+        // Subtle dark interior furniture / railing silhouette near lower third
+        if (rand(gal.id * 613 + col * 19) > 0.35) {
+          ctx.fillStyle = 'rgba(10, 14, 24, 0.42)';
+          ctx.fillRect(x0, wy + wh * 0.68, bw, wh * 0.32);
+        }
+        ctx.restore();
+      } else if (litRoll > 0.38) {
+        // Dim ambiently lit smoked glass bay (subtle depth so dark bays aren't flat black)
+        const x0 = col * paneW + 3;
+        const bw = span * paneW - 6;
+        ctx.fillStyle = 'rgba(150, 185, 235, 0.10)';
+        ctx.fillRect(x0, gal.y + 16, bw, gal.hh - 30);
       }
+
+      col += span;
     }
+
+    // Crisp vertical smoked-glass curtain-wall mullions over every pane
+    for (let x = 0; x < w; x += paneW) {
+      ctx.fillStyle = 'rgba(6, 9, 16, 0.88)';
+      ctx.fillRect(x, gal.y, 3, gal.hh);
+    }
+
+    // Subtle horizontal transom bar across glass panels
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.65)';
+    ctx.fillRect(0, gal.y + gal.hh * 0.62, w, 3);
+
+    // Thin illuminated concourse floor strip
+    ctx.fillStyle = 'rgba(242, 236, 232, 0.22)';
+    ctx.fillRect(0, gal.y + gal.hh - 4, w, 4);
   }
 
-  // Signature pale concrete structural deck bands separating galleries
-  ctx.fillStyle = '#5c6270';
-  ctx.fillRect(0, 146, w, 30);
-  ctx.fillRect(0, 304, w, 30);
-  ctx.fillRect(0, 458, w, 54);
-  ctx.fillRect(0, 0, w, 38);
+  // Crisp pale horizontal spandrel slabs dividing the 3 levels
+  ctx.fillStyle = '#c8ccd6';
+  ctx.fillRect(0, 0, w, 24);
+  ctx.fillRect(0, 156, w, 28);
+  ctx.fillRect(0, 316, w, 28);
+  ctx.fillRect(0, 480, w, 32);
 
-  // Blaugrana subtle accent trim stripe along upper facade ring
-  ctx.fillStyle = '#0e3168';
-  ctx.fillRect(0, 12, w, 10);
-  ctx.fillStyle = '#991b35';
-  ctx.fillRect(0, 22, w, 8);
+  // Clean shadow reveals beneath each deck slab
+  ctx.fillStyle = 'rgba(6, 10, 18, 0.72)';
+  ctx.fillRect(0, 24, w, 10);
+  ctx.fillRect(0, 184, w, 10);
+  ctx.fillRect(0, 344, w, 10);
 
-  // Architectural vertical piers
-  for (let x = 0; x < w; x += 42) {
-    ctx.fillStyle = '#4c5260';
-    ctx.fillRect(x, 0, 8, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates Spotify Camp Nou's iconic cantilevered terrace undersides:
+ * dense radial architectural slats glowing with Blaugrana crimson-rose & warm-ivory night uplight.
+ */
+export function createCampNouSoffitTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#181424';
+  ctx.fillRect(0, 0, w, h);
+
+  const slatCount = 192;
+  const slatStep = w / slatCount;
+
+  for (let i = 0; i < slatCount; i++) {
+    const x = i * slatStep;
+    const wave = Math.sin((i / slatCount) * Math.PI * 8);
+    // Warm glowing crimson-rose & Blaugrana blue-violet architectural slat wash matching FUTUR CAMP NOU night photo
+    let innerHex = '#e66c8a';
+    if (wave > 0.35 && i % 2 === 0) {
+      innerHex = '#3c72d8';
+    } else if (i % 3 === 0) {
+      innerHex = '#e2cfd0';
+    } else if (wave < -0.2) {
+      innerHex = '#d93c66';
+    }
+
+    // y=0 -> UV v=1 (outer white rim), y=h -> UV v=0 (inner recessed gallery)
+    const slatGrad = ctx.createLinearGradient(0, 0, 0, h);
+    slatGrad.addColorStop(0.0, '#f4e8e8');
+    slatGrad.addColorStop(0.22, '#e8bac4');
+    slatGrad.addColorStop(0.50, innerHex);
+    slatGrad.addColorStop(0.88, '#9e264c');
+    slatGrad.addColorStop(1.0, '#1e1528');
+
+    ctx.fillStyle = slatGrad;
+    ctx.fillRect(x + 1.4, 0, slatStep - 3.0, h);
+
+    ctx.fillStyle = 'rgba(255, 245, 248, 0.25)';
+    ctx.fillRect(x + 1.4, 0, 1.3, h * 0.85);
+  }
+
+  ctx.fillStyle = 'rgba(255, 242, 246, 0.24)';
+  ctx.fillRect(0, 0, w, 12);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates crisp radiating cool ice-blue/white architectural plaza uplight beams
+ * fanning outward around the base of FUTUR CAMP NOU onto the night esplanade.
+ */
+export function createPlazaRaysTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Soft luminous base wash fading smoothly outward (y=h inner stadium base -> y=0 outer plaza)
+  const base = ctx.createLinearGradient(0, h, 0, 0);
+  base.addColorStop(0.0, 'rgba(195, 224, 255, 0.42)');
+  base.addColorStop(0.35, 'rgba(130, 185, 255, 0.18)');
+  base.addColorStop(0.75, 'rgba(95, 145, 235, 0.05)');
+  base.addColorStop(1.0, 'rgba(95, 145, 235, 0.0)');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine radial architectural paving/light streaks like the FUTUR CAMP NOU night aerial
+  const rays = 144;
+  const step = w / rays;
+  for (let i = 0; i < rays; i++) {
+    const x = i * step;
+    const strength = 0.14 + ((i * 37) % 10) * 0.025;
+    const rg = ctx.createLinearGradient(0, h, 0, 0);
+    rg.addColorStop(0.0, `rgba(225, 240, 255, ${strength})`);
+    rg.addColorStop(0.55, `rgba(150, 200, 255, ${strength * 0.45})`);
+    rg.addColorStop(1.0, 'rgba(120, 175, 255, 0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(x, 0, step * 0.48, h);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(7, 1);
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -767,90 +957,265 @@ export function createGoalNetTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates the iconic renovated Spotify Camp Nou outer ribbed solar roof deck texture:
- * deep slate-navy photovoltaic bays, metallic radial tension seams, scalloped structural ribs,
- * and subtle Blaugrana crimson-to-blue perimeter night lighting wash.
+ * Generates the iconic renovated Spotify Camp Nou / FUTUR CAMP NOU outer roof canopy texture:
+ * luminous FC Barcelona electric-blue scalloped radial photovoltaic bays, subtle Blaugrana
+ * rose-crimson inner transition, and bold arched "FUTUR CAMP NOU" typography on both long sides!
  */
 export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 2048;
+  const w = 4096;
   const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Base metallic navy-slate solar canopy gradient (v=0 inner edge -> v=1 outer rim)
-  // Remember Canvas y=0 maps to UV v=1 (outer rim), y=h maps to UV v=0 (inner mid seam)
+  // Rich, vibrant FC Barcelona royal/electric blue outer canopy band (y=0 outer rim -> y=h inner seam)
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
-  baseGrad.addColorStop(0.0, '#162442');
-  baseGrad.addColorStop(0.16, '#1b2c4e');
-  baseGrad.addColorStop(0.65, '#1d2b49');
-  baseGrad.addColorStop(1.0, '#2a3b5c');
+  baseGrad.addColorStop(0.0, '#0a2666');
+  baseGrad.addColorStop(0.14, '#1141a8');
+  baseGrad.addColorStop(0.48, '#1b5fd4');
+  baseGrad.addColorStop(0.80, '#144cb8');
+  baseGrad.addColorStop(0.95, '#0f3c96');
+  baseGrad.addColorStop(1.0, '#0c307a');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Iconic Blaugrana architectural night illumination washing across the outer roof bays
-  const blauGrad = ctx.createLinearGradient(0, 0, w, 0);
-  blauGrad.addColorStop(0.0, 'rgba(175, 24, 58, 0.34)');
-  blauGrad.addColorStop(0.24, 'rgba(195, 28, 66, 0.42)');
-  blauGrad.addColorStop(0.45, 'rgba(30, 88, 224, 0.36)');
-  blauGrad.addColorStop(0.72, 'rgba(26, 98, 242, 0.44)');
-  blauGrad.addColorStop(0.9, 'rgba(182, 24, 62, 0.38)');
-  blauGrad.addColorStop(1.0, 'rgba(175, 24, 58, 0.34)');
-  ctx.fillStyle = blauGrad;
+  // Subtle architectural sheen along the 360° blue canopy ring
+  const sheenGrad = ctx.createLinearGradient(0, 0, w, 0);
+  sheenGrad.addColorStop(0.0, 'rgba(72, 148, 255, 0.16)');
+  sheenGrad.addColorStop(0.25, 'rgba(20, 62, 160, 0.12)');
+  sheenGrad.addColorStop(0.50, 'rgba(84, 160, 255, 0.22)');
+  sheenGrad.addColorStop(0.75, 'rgba(20, 62, 160, 0.12)');
+  sheenGrad.addColorStop(1.0, 'rgba(72, 148, 255, 0.16)');
+  ctx.fillStyle = sheenGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // 48 scalloped architectural roof bays with radial structural ribs & solar panel cells
-  const bays = 48;
+  // 52 sculpted radial scalloped membrane/solar bays matching the iconic ribbed Camp Nou canopy
+  const bays = 52;
   const bayW = w / bays;
   for (let i = 0; i < bays; i++) {
     const x0 = i * bayW;
-
-    // Curved pillow shading across each bay (bright center crown, shadowed valleys at ribs)
     const bayGrad = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
-    bayGrad.addColorStop(0.0, 'rgba(5, 10, 22, 0.62)');
-    bayGrad.addColorStop(0.12, 'rgba(190, 215, 255, 0.14)');
-    bayGrad.addColorStop(0.5, 'rgba(230, 240, 255, 0.22)');
-    bayGrad.addColorStop(0.88, 'rgba(190, 215, 255, 0.14)');
-    bayGrad.addColorStop(1.0, 'rgba(5, 10, 22, 0.62)');
+    bayGrad.addColorStop(0.0, 'rgba(4, 14, 42, 0.34)');
+    bayGrad.addColorStop(0.18, 'rgba(130, 190, 255, 0.14)');
+    bayGrad.addColorStop(0.5, 'rgba(165, 212, 255, 0.20)');
+    bayGrad.addColorStop(0.82, 'rgba(130, 190, 255, 0.12)');
+    bayGrad.addColorStop(1.0, 'rgba(4, 14, 42, 0.34)');
     ctx.fillStyle = bayGrad;
     ctx.fillRect(x0, 0, bayW, h);
 
-    // Fine photovoltaic solar-cell grid inside each bay
-    ctx.strokeStyle = 'rgba(165, 198, 245, 0.13)';
-    ctx.lineWidth = 1;
-    for (let sx = x0 + 6; sx < x0 + bayW - 4; sx += 10) {
-      ctx.beginPath();
-      ctx.moveTo(sx, 26);
-      ctx.lineTo(sx, h - 14);
-      ctx.stroke();
-    }
-
-    // Bright structural radial steel truss seam
-    ctx.fillStyle = 'rgba(220, 232, 248, 0.56)';
+    // Fine radial truss rib line
+    ctx.fillStyle = 'rgba(195, 224, 255, 0.36)';
     ctx.fillRect(x0 - 1.5, 0, 3, h);
   }
 
-  // Concentric purlin ring seams running around the stadium
-  ctx.strokeStyle = 'rgba(205, 220, 242, 0.22)';
+  // Subtle concentric purlin rings
+  ctx.strokeStyle = 'rgba(185, 218, 255, 0.20)';
   ctx.lineWidth = 2;
-  for (let row = 1; row <= 10; row++) {
-    const ry = (row / 11) * h;
+  for (let row = 1; row <= 5; row++) {
+    const ry = (row / 6) * h;
     ctx.beginPath();
     ctx.moveTo(0, ry);
     ctx.lineTo(w, ry);
     ctx.stroke();
   }
 
-  // Sleek crisp metallic outer cornice border (top of canvas = outer rim)
-  ctx.fillStyle = '#33486e';
+  // Crisp metallic outer roof coping rim (y=0 -> outer rim)
+  ctx.fillStyle = '#071d52';
   ctx.fillRect(0, 0, w, 24);
-  ctx.fillStyle = 'rgba(230, 240, 255, 0.42)';
-  ctx.fillRect(0, 22, w, 4);
+  ctx.fillStyle = 'rgba(185, 220, 255, 0.68)';
+  ctx.fillRect(0, 23, w, 5);
 
-  // Inner transition ring seam meeting the translucent inner canopy
-  ctx.fillStyle = 'rgba(235, 244, 255, 0.65)';
+  // Clean bright-white inner seam separating the blue outer layer from the pleated inner canopy
+  ctx.fillStyle = 'rgba(245, 250, 255, 0.88)';
   ctx.fillRect(0, h - 10, w, 10);
+
+  // Iconic FC Barcelona Shield Crest drawn cleanly beside the white FUTUR CAMP NOU canopy title
+  const drawBarcaCrest = (cx: number, cy: number, size: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    const hw = size * 0.46;
+    const hh = size * 0.5;
+
+    const traceShield = () => {
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.86, -hh * 0.84);
+      ctx.quadraticCurveTo(0, -hh * 1.04, hw * 0.86, -hh * 0.84);
+      ctx.lineTo(hw, -hh * 0.34);
+      ctx.quadraticCurveTo(hw * 0.94, hh * 0.42, 0, hh);
+      ctx.quadraticCurveTo(-hw * 0.94, hh * 0.42, -hw, -hh * 0.34);
+      ctx.closePath();
+    };
+
+    // Subtle drop shadow behind the crest
+    ctx.save();
+    ctx.shadowColor = 'rgba(4, 14, 46, 0.72)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 5;
+    traceShield();
+    ctx.fillStyle = '#f2c12e';
+    ctx.fill();
+    ctx.restore();
+
+    // Clip interior shield heraldry
+    ctx.save();
+    traceShield();
+    ctx.clip();
+
+    // Top-left: St. George red cross on white
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-hw, -hh, hw, hh * 0.92);
+    ctx.fillStyle = '#cc1936';
+    ctx.fillRect(-hw * 0.62, -hh, hw * 0.24, hh * 0.92);
+    ctx.fillRect(-hw, -hh * 0.62, hw, hh * 0.24);
+
+    // Top-right: Catalan Senyera gold & crimson vertical stripes
+    ctx.fillStyle = '#f2c12e';
+    ctx.fillRect(0, -hh, hw, hh * 0.92);
+    ctx.fillStyle = '#cc1936';
+    const senW = hw / 7;
+    for (let k = 1; k < 7; k += 2) {
+      ctx.fillRect(k * senW, -hh, senW, hh * 0.92);
+    }
+
+    // Bottom half: iconic FC Barcelona Blaugrana stripes
+    const stripes = 7;
+    const sw = (hw * 2) / stripes;
+    for (let k = 0; k < stripes; k++) {
+      ctx.fillStyle = k % 2 === 0 ? '#0d3b9c' : '#a8173a';
+      ctx.fillRect(-hw + k * sw, hh * 0.04, sw + 1, hh);
+    }
+
+    // Center golden horizontal FCB banner ribbon
+    ctx.fillStyle = '#f2c12e';
+    ctx.fillRect(-hw, -hh * 0.14, hw * 2, hh * 0.28);
+    ctx.strokeStyle = '#091224';
+    ctx.lineWidth = Math.max(2, size * 0.018);
+    ctx.beginPath();
+    ctx.moveTo(-hw, -hh * 0.14);
+    ctx.lineTo(hw, -hh * 0.14);
+    ctx.moveTo(-hw, hh * 0.14);
+    ctx.lineTo(hw, hh * 0.14);
+    ctx.moveTo(0, -hh);
+    ctx.lineTo(0, -hh * 0.14);
+    ctx.stroke();
+
+    // Crisp FCB lettering inside gold banner
+    ctx.fillStyle = '#091224';
+    ctx.font = `900 ${Math.round(size * 0.19)}px "Arial Black", Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FCB', 0, hh * 0.01);
+
+    // Classic golden football emblem at bottom center
+    const br = size * 0.14;
+    ctx.beginPath();
+    ctx.arc(0, hh * 0.48, br, 0, Math.PI * 2);
+    ctx.fillStyle = '#f4c73b';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, size * 0.016);
+    ctx.strokeStyle = '#091224';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-br * 0.72, hh * 0.48 - br * 0.22);
+    ctx.quadraticCurveTo(0, hh * 0.48 - br * 0.55, br * 0.72, hh * 0.48 - br * 0.22);
+    ctx.moveTo(-br * 0.72, hh * 0.48 + br * 0.24);
+    ctx.quadraticCurveTo(0, hh * 0.48 + br * 0.56, br * 0.72, hh * 0.48 + br * 0.24);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Outer metallic gold shield rim
+    traceShield();
+    ctx.lineWidth = Math.max(4, size * 0.045);
+    ctx.strokeStyle = '#f2c12e';
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.5, size * 0.015);
+    ctx.strokeStyle = '#091224';
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  // Crisp white Spotify soundwave emblem flanking the right side of the canopy title
+  const drawSpotifyCrest = (cx: number, cy: number, r: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.shadowColor = 'rgba(4, 14, 46, 0.72)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    ctx.strokeStyle = '#1246b2';
+    ctx.lineCap = 'round';
+    ctx.rotate(-0.12);
+    const waves = [
+      { y: -r * 0.28, w: r * 0.56, lw: r * 0.16, bend: -r * 0.19 },
+      { y: r * 0.04, w: r * 0.48, lw: r * 0.145, bend: -r * 0.16 },
+      { y: r * 0.34, w: r * 0.38, lw: r * 0.13, bend: -r * 0.13 },
+    ];
+    for (const wv of waves) {
+      ctx.lineWidth = wv.lw;
+      ctx.beginPath();
+      ctx.moveTo(-wv.w, wv.y);
+      ctx.quadraticCurveTo(0, wv.y + wv.bend, wv.w, wv.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  // 4-QUADRANT CANOPY BRANDING (aspect-compensated for the 4096x512 ring UV ratio -> zero stretching & ZERO overlap!):
+  // - South (u=0.50) & North (u=0/1) long sides: bold crisp pure-white "FUTUR CAMP NOU"
+  // - East short end (u=0.25): large iconic FC Barcelona Shield Crest
+  // - West short end (u=0.75): large crisp white Spotify Logo
+  const drawCanopyTitleOnly = (centerX: number) => {
+    ctx.save();
+    ctx.translate(centerX, h * 0.50);
+    ctx.rotate(Math.PI);
+    ctx.scale(0.46, 1.0);
+
+    const title = 'FUTUR  CAMP  NOU';
+    ctx.font = '900 220px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(4, 14, 46, 0.72)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(title, 0, 4);
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.strokeText(title, 0, 4);
+    ctx.restore();
+  };
+
+  const drawCanopyEndLogo = (centerX: number, logo: 'barca' | 'spotify') => {
+    ctx.save();
+    ctx.translate(centerX, h * 0.50);
+    ctx.rotate(Math.PI);
+    ctx.scale(0.42, 1.0);
+    if (logo === 'barca') {
+      drawBarcaCrest(0, 0, 325);
+    } else {
+      drawSpotifyCrest(0, 0, 145);
+    }
+    ctx.restore();
+  };
+
+  // South & North long sidelines: FUTUR CAMP NOU text
+  drawCanopyTitleOnly(w * 0.5);
+  drawCanopyTitleOnly(0);
+  drawCanopyTitleOnly(w);
+
+  // Opposite East & West short ends: FC Barcelona crest on East, Spotify logo on West
+  drawCanopyEndLogo(w * 0.25, 'barca');
+  drawCanopyEndLogo(w * 0.75, 'spotify');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -862,9 +1227,8 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
 }
 
 /**
- * Generates the iconic translucent pleated white PTFE / glass inner membrane ring
- * of Spotify Camp Nou, with crisp radial steel cables and glowing frosted sails so
- * the stadium bowl & green pitch shine dramatically through the closed roof!
+ * Generates the glowing radial pleated translucent PTFE inner canopy ring of FUTUR CAMP NOU:
+ * luminous pearl-white & Blaugrana rose-crimson folded sails surrounding the center oculus.
  */
 export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const w = 2048;
@@ -874,53 +1238,54 @@ export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTextu
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Soft translucent white-ice architectural membrane (y=0 outer seam -> y=h inner oculus edge)
+  // Luminous translucent rose-crimson to bright pearl-white inner canopy gradient
+  // y=0 outer seam -> y=h inner oculus edge
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
-  baseGrad.addColorStop(0.0, 'rgba(222, 232, 246, 0.88)');
-  baseGrad.addColorStop(0.45, 'rgba(236, 242, 250, 0.72)');
-  baseGrad.addColorStop(0.85, 'rgba(244, 248, 255, 0.62)');
-  baseGrad.addColorStop(1.0, 'rgba(250, 252, 255, 0.92)');
+  baseGrad.addColorStop(0.0, 'rgba(244, 118, 156, 0.94)');
+  baseGrad.addColorStop(0.32, 'rgba(248, 148, 178, 0.88)');
+  baseGrad.addColorStop(0.68, 'rgba(246, 212, 226, 0.84)');
+  baseGrad.addColorStop(0.92, 'rgba(250, 244, 250, 0.92)');
+  baseGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.98)');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // 48 pleated radial membrane sails with crisp tension-cable ribs (matching reference photos)
-  const bays = 48;
+  // 52 sculpted radial pleated membrane sails matching both reference photos
+  const bays = 52;
   const bayW = w / bays;
   for (let i = 0; i < bays; i++) {
     const x0 = i * bayW;
-    // Pleated ridge & valley shading for architectural 3D tensioned fabric depth
     const pleat = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
-    pleat.addColorStop(0.0, 'rgba(42, 58, 92, 0.55)');
-    pleat.addColorStop(0.14, 'rgba(255, 255, 255, 0.42)');
-    pleat.addColorStop(0.5, 'rgba(180, 200, 228, 0.16)');
-    pleat.addColorStop(0.86, 'rgba(255, 255, 255, 0.42)');
-    pleat.addColorStop(1.0, 'rgba(42, 58, 92, 0.55)');
+    pleat.addColorStop(0.0, 'rgba(92, 28, 62, 0.44)');
+    pleat.addColorStop(0.18, 'rgba(255, 245, 250, 0.56)');
+    pleat.addColorStop(0.50, 'rgba(255, 218, 232, 0.24)');
+    pleat.addColorStop(0.80, 'rgba(138, 46, 86, 0.30)');
+    pleat.addColorStop(1.0, 'rgba(92, 28, 62, 0.44)');
     ctx.fillStyle = pleat;
     ctx.fillRect(x0, 0, bayW, h);
 
-    // Subtle secondary tension wire down bay center
-    ctx.fillStyle = 'rgba(120, 142, 178, 0.34)';
+    // Secondary tension seam
+    ctx.fillStyle = 'rgba(165, 95, 132, 0.28)';
     ctx.fillRect(x0 + bayW * 0.5 - 0.75, 0, 1.5, h);
 
-    // Bold bright primary radial tension cable rib
-    ctx.fillStyle = 'rgba(245, 250, 255, 0.92)';
-    ctx.fillRect(x0 - 2, 0, 4, h);
+    // Crisp bright radial ridge rib
+    ctx.fillStyle = 'rgba(255, 248, 252, 0.92)';
+    ctx.fillRect(x0 - 1.5, 0, 3, h);
   }
 
-  // Concentric glass-panel mullions
-  ctx.strokeStyle = 'rgba(110, 134, 170, 0.34)';
+  // Subtle concentric cable rings
+  ctx.strokeStyle = 'rgba(255, 232, 242, 0.34)';
   ctx.lineWidth = 2;
-  for (let row = 1; row <= 5; row++) {
-    const ry = (row / 6) * h;
+  for (let row = 1; row <= 4; row++) {
+    const ry = (row / 5) * h;
     ctx.beginPath();
     ctx.moveTo(0, ry);
     ctx.lineTo(w, ry);
     ctx.stroke();
   }
 
-  // Sleek compression ring trim at inner oculus edge
-  ctx.fillStyle = 'rgba(225, 234, 248, 0.96)';
-  ctx.fillRect(0, h - 18, w, 18);
+  // Crisp pure white oval oculus compression ring trim
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+  ctx.fillRect(0, h - 20, w, 20);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

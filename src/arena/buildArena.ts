@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import {
   ARENA_SECTIONS,
   ArenaSection,
+  RINK_CR,
+  RINK_HX,
+  RINK_HZ,
   TIER_CONFIGS,
   TIER_ORDER,
   getSeatBaseHex,
@@ -12,6 +15,7 @@ import {
   PERIMETER_AD_SLIDE_COUNT,
   createBarcelonaGroundTexture,
   createBlaugranaRimTexture,
+  createCampNouSoffitTexture,
   createCityWindowTexture,
   createFacadeTexture,
   createGoalNetTexture,
@@ -21,6 +25,7 @@ import {
   createPerimeterBoardTexture,
   createPitchRoughnessTexture,
   createPitchTexture,
+  createPlazaRaysTexture,
   createRoofInnerTexture,
   createRoofOuterTexture,
 } from './textures';
@@ -100,6 +105,204 @@ function createPerimeterBandGeometry(
     const u = t * uRepeat;
     uvs.push(u, 0);
     uvs.push(u, 1);
+
+    if (i < segments) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Samples a point, outward normal, and clockwise tangent on a sleek football-stadium squircle (superellipse).
+ * Exponent SQUIRCLE_P = 2.85 gives subtly squared-off long sidelines & curved corners instead of a pure circle.
+ * s = 0 starts at North (-Z) and sweeps clockwise: E (+X) -> S (+Z) -> W (-X).
+ */
+const STADIUM_SQUIRCLE_P = 2.85;
+const STADIUM_SQUIRCLE_N = 2 / STADIUM_SQUIRCLE_P;
+
+function evalSquircleXZ(rx: number, rz: number, theta: number) {
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+  const x = rx * Math.sign(sinT) * Math.pow(Math.abs(sinT), STADIUM_SQUIRCLE_N);
+  const z = -rz * Math.sign(cosT) * Math.pow(Math.abs(cosT), STADIUM_SQUIRCLE_N);
+  return { x, z };
+}
+
+function sampleOvalPerimeter(rx: number, rz: number, sInput: number) {
+  const s = ((sInput % 1) + 1) % 1;
+  const theta = s * Math.PI * 2;
+  const p = evalSquircleXZ(rx, rz, theta);
+  const eps = 0.002;
+  const pPrev = evalSquircleXZ(rx, rz, theta - eps);
+  const pNext = evalSquircleXZ(rx, rz, theta + eps);
+  const dx = pNext.x - pPrev.x;
+  const dz = pNext.z - pPrev.z;
+  const tLen = Math.hypot(dx, dz) || 1;
+  const tx = dx / tLen;
+  const tz = dz / tLen;
+  const nx = tz;
+  const nz = -tx;
+  return { x: p.x, z: p.z, nx, nz, tx, tz };
+}
+
+/**
+ * Samples a point on a custom rounded rectangle ("square radius") centered at origin.
+ * s = 0 starts at North (0, -hz) and sweeps clockwise: E (+hx) -> S (+hz) -> W (-hx),
+ * matching sampleOvalPerimeter identically so oval-to-rounded-rect strips connect with zero twist.
+ */
+function sampleRoundedRectDims(hx: number, hz: number, crInput: number, sInput: number) {
+  const s = ((sInput % 1) + 1) % 1;
+  const cr = Math.min(crInput, hx * 0.98, hz * 0.98);
+  const sx = Math.max(0, hx - cr);
+  const sz = Math.max(0, hz - cr);
+  const arcLen = 0.5 * Math.PI * cr;
+  const perim = 4 * sx + 4 * sz + 4 * arcLen;
+  let d = s * perim;
+
+  // 1) East half of North straight: (0, -hz) -> (sx, -hz)
+  if (d <= sx) {
+    return { x: d, z: -hz };
+  }
+  d -= sx;
+  // 2) NE quarter arc
+  if (d <= arcLen) {
+    const a = -Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+    return { x: sx + cr * Math.cos(a), z: -sz + cr * Math.sin(a) };
+  }
+  d -= arcLen;
+  // 3) East straight: (hx, -sz) -> (hx, +sz)
+  if (d <= 2 * sz) {
+    return { x: hx, z: -sz + d };
+  }
+  d -= 2 * sz;
+  // 4) SE quarter arc
+  if (d <= arcLen) {
+    const a = (d / arcLen) * (Math.PI / 2);
+    return { x: sx + cr * Math.cos(a), z: sz + cr * Math.sin(a) };
+  }
+  d -= arcLen;
+  // 5) South straight: (sx, +hz) -> (-sx, +hz)
+  if (d <= 2 * sx) {
+    return { x: sx - d, z: hz };
+  }
+  d -= 2 * sx;
+  // 6) SW quarter arc
+  if (d <= arcLen) {
+    const a = Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+    return { x: -sx + cr * Math.cos(a), z: sz + cr * Math.sin(a) };
+  }
+  d -= arcLen;
+  // 7) West straight: (-hx, +sz) -> (-hx, -sz)
+  if (d <= 2 * sz) {
+    return { x: -hx, z: sz - d };
+  }
+  d -= 2 * sz;
+  // 8) NW quarter arc
+  if (d <= arcLen) {
+    const a = Math.PI + (d / arcLen) * (Math.PI / 2);
+    return { x: -sx + cr * Math.cos(a), z: -sz + cr * Math.sin(a) };
+  }
+  d -= arcLen;
+  // 9) West half of North straight: (-sx, -hz) -> (0, -hz)
+  return { x: -sx + d, z: -hz };
+}
+
+/**
+ * Builds a closed pure-oval ribbon/slab/canopy strip between two concentric ellipses.
+ */
+function createOvalBandGeometry(
+  rxBot: number,
+  rzBot: number,
+  yBot: number,
+  rxTop: number,
+  rzTop: number,
+  yTop: number,
+  segments = 144,
+  uRepeat = 1
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const pBot = sampleOvalPerimeter(rxBot, rzBot, t);
+    const pTop = sampleOvalPerimeter(rxTop, rzTop, t);
+
+    positions.push(pBot.x, yBot, pBot.z);
+    positions.push(pTop.x, yTop, pTop.z);
+
+    const u = t * uRepeat;
+    uvs.push(u, 0);
+    uvs.push(u, 1);
+
+    if (i < segments) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Watertight radial collar bridging the interior rounded-rect bowl rim cleanly to the outer oval roof rim.
+ */
+function createRectToOvalCapGeometry(
+  rectOffset: number,
+  yRect: number,
+  ovalRx: number,
+  ovalRz: number,
+  yOval: number,
+  segments = 160
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const pIn = sampleRoundedRectDims(
+      RINK_HX + rectOffset,
+      RINK_HZ + rectOffset,
+      RINK_CR + rectOffset,
+      t
+    );
+    const radialNorm =
+      Math.pow(
+        Math.pow(Math.abs(pIn.x / ovalRx), STADIUM_SQUIRCLE_P) +
+          Math.pow(Math.abs(pIn.z / ovalRz), STADIUM_SQUIRCLE_P),
+        1 / STADIUM_SQUIRCLE_P
+      ) || 1;
+    const ox = pIn.x / radialNorm;
+    const oz = pIn.z / radialNorm;
+
+    positions.push(pIn.x, yRect, pIn.z);
+    positions.push(ox, yOval, oz);
+
+    uvs.push(t, 0);
+    uvs.push(t, 1);
 
     if (i < segments) {
       const a = i * 2;
@@ -254,6 +457,8 @@ export function buildArena(
   ledTexUpper.offset.x = 0.45;
   const boardTex = track(createPerimeterBoardTexture(maxAniso));
   const facadeTex = track(createFacadeTexture(maxAniso));
+  const soffitTex = track(createCampNouSoffitTexture(maxAniso));
+  const plazaRaysTex = track(createPlazaRaysTexture(maxAniso));
   const groundTex = track(createBarcelonaGroundTexture(maxAniso));
   const groundAlphaTex = track(createGroundAlphaTexture());
   const cityWinTex = track(createCityWindowTexture());
@@ -544,38 +749,74 @@ export function buildArena(
       .replace(
         '#include <tonemapping_fragment>',
         `float groundRadialDist = length(vGroundWorldPos.xz);
-        float groundSkyMerge = smoothstep(148.0, 295.0, groundRadialDist);
+        float groundSkyMerge = smoothstep(170.0, 332.0, groundRadialDist);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonColor, groundSkyMerge);
         #include <tonemapping_fragment>`
       );
   };
-  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(380, 72)), groundMat);
+  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(400, 72)), groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
   groundMesh.position.y = -0.35;
   groundMesh.renderOrder = -500;
   groundMesh.receiveShadow = !isSoftwareGl;
   root.add(groundMesh);
 
-  // Outer Travessera de les Corts ring avenue
-  const roadGeo = track(createPerimeterBandGeometry(51.0, -0.26, 61.5, -0.26, 160));
+  // Smooth-oval exterior coordinate helper (constant 15m eccentricity matching the rounded oval stadium shell)
+  const OVAL_DIFF = 15.0;
+  const sampleExteriorOval = (rx: number, s: number) => sampleOvalPerimeter(rx, rx - OVAL_DIFF, s);
+
+  // Radiating cool-blue/white architectural uplight rays on the Camp Nou plaza base
+  const plazaRaysGeo = track(
+    createOvalBandGeometry(86.0, 71.0, -0.28, 113.0, 98.0, -0.28, 144)
+  );
+  const plazaRaysMat = track(
+    new THREE.MeshBasicMaterial({
+      map: plazaRaysTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const plazaRaysMesh = new THREE.Mesh(plazaRaysGeo, plazaRaysMat);
+  plazaRaysMesh.renderOrder = -400;
+  root.add(plazaRaysMesh);
+
+  // Outer Travessera de les Corts oval ring avenue
+  const roadGeo = track(createOvalBandGeometry(111.5, 111.5 - OVAL_DIFF, -0.26, 122.5, 122.5 - OVAL_DIFF, -0.26, 160));
   const roadMat = track(new THREE.MeshStandardMaterial({ color: 0x1a202d, roughness: 0.9 }));
   root.add(new THREE.Mesh(roadGeo, roadMat));
 
-  // Plaza curb rings
+  // Oval plaza curb rings
   const curbMat = track(new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.85 }));
-  for (const off of [50.7, 61.8]) {
-    root.add(new THREE.Mesh(track(createPerimeterBandGeometry(off, -0.24, off + 0.45, -0.14, 160)), curbMat));
+  for (const off of [111.1, 122.8]) {
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            off,
+            off - OVAL_DIFF,
+            -0.24,
+            off + 0.45,
+            off + 0.45 - OVAL_DIFF,
+            -0.14,
+            160
+          )
+        ),
+        curbMat
+      )
+    );
   }
 
-  // Dashed lane line on ring avenue
+  // Dashed lane line on oval ring avenue
   const dashGeo = track(new THREE.PlaneGeometry(2.5, 0.25));
   dashGeo.rotateX(-Math.PI / 2);
   const dashMat = track(new THREE.MeshBasicMaterial({ color: 0x7c869a, transparent: true, opacity: 0.42 }));
-  const dashCount = 72;
+  const dashCount = 80;
   const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < dashCount; i++) {
-    const p = sampleRoundedRect(56.2, i / dashCount);
+    const p = sampleExteriorOval(117.0, i / dashCount);
     dummy.position.set(p.x, -0.23, p.z);
     dummy.rotation.set(0, Math.atan2(p.tx, p.tz) - Math.PI / 2, 0);
     dummy.scale.setScalar(1);
@@ -586,7 +827,7 @@ export function buildArena(
   dashInst.computeBoundingSphere();
   root.add(dashInst);
 
-  // Warm avenue streetlights with radial pools
+  // Warm avenue streetlights with radial pools around oval esplanade
   const poleMat = track(new THREE.MeshStandardMaterial({ color: 0x202736, roughness: 0.5, metalness: 0.65 }));
   const bulbMat = track(new THREE.MeshBasicMaterial({ color: 0xffe4ad }));
   const poolMat = track(
@@ -604,8 +845,8 @@ export function buildArena(
   const poolGeo = track(new THREE.PlaneGeometry(18, 18));
   poolGeo.rotateX(-Math.PI / 2);
 
-  for (let i = 0; i < 20; i++) {
-    const p = sampleRoundedRect(49.6, (i + 0.5) / 20);
+  for (let i = 0; i < 22; i++) {
+    const p = sampleExteriorOval(110.0, (i + 0.5) / 22);
     const lg = new THREE.Group();
     lg.position.set(p.x, -0.22, p.z);
     lg.rotation.y = Math.atan2(p.nx, p.nz);
@@ -625,8 +866,8 @@ export function buildArena(
     root.add(lg);
   }
 
-  // Mediterranean Stone Pines / Palms lining the Camp Nou esplanade
-  const treeCount = 64;
+  // Mediterranean Stone Pines / Palms lining the Camp Nou oval esplanade
+  const treeCount = 68;
   const trunkGeo = track(new THREE.CylinderGeometry(0.28, 0.42, 6.2, 7));
   const crownGeo1 = track(new THREE.SphereGeometry(2.8, 8, 6));
   crownGeo1.scale(1.15, 0.65, 1.15);
@@ -642,8 +883,8 @@ export function buildArena(
 
   for (let i = 0; i < treeCount; i++) {
     const s = (i * 0.6180339887 + 0.03) % 1;
-    const dist = i % 3 === 0 ? 46.8 : 65.5 + ((i * 11.7) % 24);
-    const p = sampleRoundedRect(dist, s);
+    const dist = i % 3 === 0 ? 108.0 : 128.0 + ((i * 11.7) % 24);
+    const p = sampleExteriorOval(dist, s);
     const scale = 0.78 + ((i * 29) % 100) / 210;
 
     dummy.position.set(p.x, -0.25 + 3.0 * scale, p.z);
@@ -672,7 +913,7 @@ export function buildArena(
     root.add(m);
   });
 
-  // Distant Barcelona (Les Corts) apartment blocks with proper dark roofs fading into fog
+  // Distant Barcelona (Les Corts) apartment blocks with proper dark roofs fading into horizon
   const bldgCount = 52;
   const bldgGeo = track(new THREE.BoxGeometry(1, 1, 1));
   const bldgWallMat = track(
@@ -699,8 +940,8 @@ export function buildArena(
   );
   for (let i = 0; i < bldgCount; i++) {
     const s = (i + 0.5) / bldgCount;
-    const ringOff = 96 + ((i * 31) % 68);
-    const p = sampleRoundedRect(ringOff, s);
+    const ringOff = 158 + ((i * 31) % 66);
+    const p = sampleExteriorOval(ringOff, s);
     const bw = 18 + ((i * 13) % 18);
     const bd = 14 + ((i * 17) % 12);
     const bh = 8 + ((i * 19) % 15);
@@ -767,7 +1008,7 @@ export function buildArena(
 
   for (let i = 0; i < carCount; i++) {
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const laneOffset = dir === 1 ? 53.6 : 58.9;
+    const laneOffset = dir === 1 ? 114.3 : 119.7;
     const s = ((i * 0.5) / (carCount / 2) + (dir === 1 ? 0.03 : 0.17)) % 1;
     const speed = (dir === 1 ? 0.018 : 0.016) + ((i * 7) % 10) * 0.0008;
 
@@ -827,8 +1068,8 @@ export function buildArena(
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
     const onInnerPlaza = i % 3 !== 0;
     const offset = onInnerPlaza
-      ? 43.2 + ((i * 1.7) % 4.6)
-      : 63.0 + ((i * 0.9) % 2.4);
+      ? 103.0 + ((i * 1.7) % 4.6)
+      : 124.8 + ((i * 0.9) % 2.4);
     const s = (i * 0.6180339887 + 0.11) % 1;
     const speed = 0.0022 + ((i * 13) % 9) * 0.00032;
     const phase = (i * 2.3) % (Math.PI * 2);
@@ -845,21 +1086,21 @@ export function buildArena(
   root.add(pedHeads);
 
   const updateLivingDetails = (elapsedSec: number, dt: number) => {
-    // Move cars smoothly along both lanes of the ring avenue
+    // Move cars smoothly along both lanes of the oval ring avenue
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       c.s = (c.s + c.dir * c.speed * dt + 1) % 1;
-      const p = sampleRoundedRect(c.laneOffset, c.s);
+      const p = sampleExteriorOval(c.laneOffset, c.s);
       c.group.position.set(p.x, -0.25, p.z);
       const yaw = Math.atan2(p.tx * c.dir, p.tz * c.dir);
       c.group.rotation.y = yaw;
     }
 
-    // Move fans strolling smoothly around the esplanade with subtle walking bob
+    // Move fans strolling smoothly around the oval esplanade with subtle walking bob
     for (let i = 0; i < pedMeta.length; i++) {
       const pm = pedMeta[i];
       pm.s = (pm.s + pm.dir * pm.speed * dt + 1) % 1;
-      const p = sampleRoundedRect(pm.offset, pm.s);
+      const p = sampleExteriorOval(pm.offset, pm.s);
       const bob = Math.abs(Math.sin(elapsedSec * 5.2 + pm.phase)) * 0.12;
       const s = pm.scale;
 
@@ -971,7 +1212,7 @@ export function buildArena(
   const resetShell = (sh: FireworkShell, initialDelay?: number) => {
     sh.slotIdx = (sh.slotIdx + 1 + Math.floor(Math.random() * 2)) % fwLaunchSlots.length;
     const s = (fwLaunchSlots[sh.slotIdx] + (Math.random() - 0.5) * 0.06 + 1) % 1;
-    const p = sampleRoundedRect(46.5 + Math.random() * 14, s);
+    const p = sampleExteriorOval(106.0 + Math.random() * 14, s);
     sh.originX = p.x;
     sh.originZ = p.z;
     sh.x = p.x;
@@ -1428,12 +1669,20 @@ export function buildArena(
   root.add(aisleInst);
 
   // =========================================================
-  // 4. CAMP NOU CONCRETE FACADE, SLIM CANTILEVERED ROOF & FLOODLIGHTS
+  // 4. FUTUR CAMP NOU / 2027 SMOOTH OVAL 3-LAYER OPEN-TERRACE EXTERIOR
+  //    (3 cantilevered horizontal rings, glowing crimson/ivory slatted undersides,
+  //     recessed glass galleries, diagonal exterior escalators & slender columns)
   // =========================================================
   const outerOffset = TIER_CONFIGS.upper.innerOffset + TIER_CONFIGS.upper.rows * TIER_CONFIGS.upper.rowDepth + 1.2;
   const roofY = TIER_CONFIGS.upper.baseY + TIER_CONFIGS.upper.rows * TIER_CONFIGS.upper.rowRise + 2.4;
 
-  // Inner upper back wall
+  // Sleek football-stadium squircle exterior closely wrapping all 3 interior seating tiers
+  const OVAL_CORE_RX = 86.2;
+  const OVAL_CORE_RZ = 71.2;
+  const OVAL_ROOF_RX = 94.6;
+  const OVAL_ROOF_RZ = 79.6;
+
+  // Inner upper back wall enclosing the top of the 3rd tier inside the bowl
   root.add(
     new THREE.Mesh(
       track(createPerimeterBandGeometry(outerOffset - 0.8, roofY - 3.6, outerOffset - 0.8, roofY, 160)),
@@ -1441,96 +1690,391 @@ export function buildArena(
     )
   );
 
-  // Iconic Camp Nou pale-concrete outer glazed concourse shell
+  // Recessed smooth-oval smoked-glass concourse core with randomly illuminated warm & cool interior windows
   const facadeMat = track(
     new THREE.MeshStandardMaterial({
       map: facadeTex,
-      emissive: new THREE.Color(0x885c2d),
+      emissive: new THREE.Color(0xffffff),
       emissiveMap: facadeTex,
-      emissiveIntensity: 0.82,
-      roughness: 0.55,
-      metalness: 0.16,
+      emissiveIntensity: 0.92,
+      roughness: 0.28,
+      metalness: 0.34,
       side: THREE.DoubleSide,
     })
   );
   root.add(
     new THREE.Mesh(
-      track(createPerimeterBandGeometry(outerOffset, -0.35, outerOffset + 1.6, roofY, 160)),
+      track(createOvalBandGeometry(OVAL_CORE_RX, OVAL_CORE_RZ, -0.35, OVAL_CORE_RX + 0.5, OVAL_CORE_RZ + 0.5, roofY, 144)),
       facadeMat
     )
   );
 
-  // Sleek slender pale-white cantilevered roof collar keeping 3rd tier fully visible
-  const canopyMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xcbd2dc, roughness: 0.44, metalness: 0.28, side: THREE.DoubleSide })
+  // Ground-level pale-stone entrance podium plinth grounding the oval cleanly onto the illuminated plaza
+  const plinthMat = track(
+    new THREE.MeshStandardMaterial({ color: 0xd0d4de, roughness: 0.62, metalness: 0.1, side: THREE.DoubleSide })
   );
   root.add(
     new THREE.Mesh(
-      track(createPerimeterBandGeometry(outerOffset - 3.2, roofY + 0.35, outerOffset + 2.3, roofY, 160)),
-      canopyMat
+      track(createOvalBandGeometry(OVAL_CORE_RX + 2.3, OVAL_CORE_RZ + 2.3, -0.35, OVAL_CORE_RX + 1.9, OVAL_CORE_RZ + 1.9, 0.72, 144)),
+      plinthMat
     )
   );
-
-  // Subtle glowing warm floodlight strip lining inner roof lip
-  const floodStripMat = track(new THREE.MeshBasicMaterial({ color: 0xf4f8ff, side: THREE.DoubleSide }));
   root.add(
     new THREE.Mesh(
-      track(createPerimeterBandGeometry(outerOffset - 3.3, roofY + 0.08, outerOffset - 2.9, roofY + 0.42, 160)),
-      floodStripMat
+      track(createOvalBandGeometry(OVAL_CORE_RX - 0.2, OVAL_CORE_RZ - 0.2, 0.72, OVAL_CORE_RX + 1.9, OVAL_CORE_RZ + 1.9, 0.72, 144)),
+      plinthMat
     )
   );
 
-  // =========================================================
-  // 4B. RETRACTABLE SPOTIFY CAMP NOU ROOF CANOPY (Closed on first load -> animates open on click!)
-  // =========================================================
-  const roofCoverGroup = new THREE.Group();
-  root.add(roofCoverGroup);
+  // 3 Iconic Horizontal Cantilevered Promenade Rings with Glowing Crimson-Blaugrana Slatted Undersides
+  const whiteFasciaMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xf0eef4,
+      emissive: new THREE.Color(0xf5c8d8),
+      emissiveIntensity: 0.2,
+      roughness: 0.34,
+      metalness: 0.16,
+      side: THREE.DoubleSide,
+    })
+  );
+  const terraceWalkMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xd8d5dc,
+      roughness: 0.68,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    })
+  );
+  const soffitMat = track(
+    new THREE.MeshStandardMaterial({
+      map: soffitTex,
+      emissive: new THREE.Color(0xff9ab8),
+      emissiveMap: soffitTex,
+      emissiveIntensity: 0.56,
+      roughness: 0.5,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+    })
+  );
+  const glassRailMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd8e4fa,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.12,
+      metalness: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const handrailMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xecf0f8,
+      roughness: 0.28,
+      metalness: 0.62,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  const exteriorTiers = [
+    { y: 8.4, rx: 90.6, rz: 75.6, fasciaH: 1.0, soffitDrop: 1.08 },
+    { y: 16.5, rx: 92.6, rz: 77.6, fasciaH: 1.06, soffitDrop: 1.18 },
+    { y: 24.6, rx: 94.2, rz: 79.2, fasciaH: 1.12, soffitDrop: 1.28 },
+  ];
+
+  for (const tier of exteriorTiers) {
+    // 1) Crisp horizontal bright-white/blush outer ring fascia (the 3 signature layers!)
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            tier.rx - 0.32,
+            tier.rz - 0.32,
+            tier.y - tier.fasciaH,
+            tier.rx,
+            tier.rz,
+            tier.y,
+            144
+          )
+        ),
+        whiteFasciaMat
+      )
+    );
+
+    // 2) Open-air horizontal promenade walkway deck
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            OVAL_CORE_RX - 0.1,
+            OVAL_CORE_RZ - 0.1,
+            tier.y,
+            tier.rx,
+            tier.rz,
+            tier.y,
+            144
+          )
+        ),
+        terraceWalkMat
+      )
+    );
+
+    // 3) Glowing slatted Blaugrana-crimson & pale-ivory soffit underside
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            OVAL_CORE_RX - 0.1,
+            OVAL_CORE_RZ - 0.1,
+            tier.y - tier.fasciaH - tier.soffitDrop,
+            tier.rx - 0.3,
+            tier.rz - 0.3,
+            tier.y - tier.fasciaH,
+            144,
+            1
+          )
+        ),
+        soffitMat
+      )
+    );
+
+    // 4) Sleek glass safety balustrade + silver handrail around every level
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            tier.rx - 0.24,
+            tier.rz - 0.24,
+            tier.y + 0.02,
+            tier.rx - 0.24,
+            tier.rz - 0.24,
+            tier.y + 1.12,
+            144
+          )
+        ),
+        glassRailMat
+      )
+    );
+    root.add(
+      new THREE.Mesh(
+        track(
+          createOvalBandGeometry(
+            tier.rx - 0.35,
+            tier.rz - 0.35,
+            tier.y + 1.1,
+            tier.rx - 0.15,
+            tier.rz - 0.15,
+            tier.y + 1.2,
+            144
+          )
+        ),
+        handrailMat
+      )
+    );
+  }
+
+  // 44 slender perimeter structural columns rising cleanly through all 3 horizontal open decks
+  const colCount = 44;
+  const colGeo = track(new THREE.CylinderGeometry(0.4, 0.44, roofY + 0.2, 10));
+  const colMat = track(
+    new THREE.MeshStandardMaterial({ color: 0xd4d8e2, roughness: 0.44, metalness: 0.22 })
+  );
+  const colInst = new THREE.InstancedMesh(colGeo, colMat, colCount);
+  for (let i = 0; i < colCount; i++) {
+    const p = sampleOvalPerimeter(OVAL_CORE_RX + 1.85, OVAL_CORE_RZ + 1.85, i / colCount);
+    dummy.position.set(p.x, (roofY - 0.35) / 2, p.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    colInst.setMatrixAt(i, dummy.matrix);
+  }
+  colInst.instanceMatrix.needsUpdate = true;
+  colInst.computeBoundingSphere();
+  root.add(colInst);
+
+  // Iconic crisscrossing diagonal exterior escalators/stair flights visible inside the 3 open concourse levels (matching FUTUR CAMP NOU photo!)
+  const escGeo = track(new THREE.BoxGeometry(11.2, 1.05, 1.55));
+  const escMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x1a1e2a, roughness: 0.48, metalness: 0.55 })
+  );
+  const escSlots = 12;
+  const escInst = new THREE.InstancedMesh(escGeo, escMat, escSlots * 2);
+  let escIdx = 0;
+  for (let i = 0; i < escSlots; i++) {
+    const s = (i + 0.35) / escSlots;
+    const p = sampleOvalPerimeter(OVAL_CORE_RX + 2.1, OVAL_CORE_RZ + 2.1, s);
+    const tangentYaw = Math.atan2(p.tx, p.tz) - Math.PI / 2;
+
+    // Level 1 -> Level 2 ascending diagonal flight
+    dummy.position.set(p.x, 12.1, p.z);
+    dummy.rotation.set(0, tangentYaw, 0.52);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    escInst.setMatrixAt(escIdx++, dummy.matrix);
+
+    // Level 2 -> Level 3 criss-cross opposite diagonal flight
+    dummy.position.set(p.x, 20.2, p.z);
+    dummy.rotation.set(0, tangentYaw, -0.52);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    escInst.setMatrixAt(escIdx++, dummy.matrix);
+  }
+  escInst.instanceMatrix.needsUpdate = true;
+  escInst.computeBoundingSphere();
+  root.add(escInst);
+
+  // Permanent sleek oval outer roof crown rim capping the 3 layers
+  const roofCrownMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x1c3a74,
+      emissive: new THREE.Color(0x1f4999),
+      emissiveIntensity: 0.38,
+      roughness: 0.32,
+      metalness: 0.42,
+      side: THREE.DoubleSide,
+    })
+  );
+  // Slatted glowing soffit underside under roof overhang
+  root.add(
+    new THREE.Mesh(
+      track(
+        createOvalBandGeometry(
+          OVAL_CORE_RX + 0.2,
+          OVAL_CORE_RZ + 0.2,
+          roofY - 0.85,
+          OVAL_ROOF_RX - 0.2,
+          OVAL_ROOF_RZ - 0.2,
+          roofY + 0.18,
+          144
+        )
+      ),
+      soffitMat
+    )
+  );
+  // Outer curved blue metallic roof crown cap
+  root.add(
+    new THREE.Mesh(
+      track(
+        createOvalBandGeometry(
+          OVAL_ROOF_RX - 0.2,
+          OVAL_ROOF_RZ - 0.2,
+          roofY + 0.14,
+          OVAL_ROOF_RX,
+          OVAL_ROOF_RZ,
+          roofY + 1.35,
+          144
+        )
+      ),
+      roofCrownMat
+    )
+  );
 
   const roofOuterTex = track(createRoofOuterTexture(maxAniso));
   const roofInnerTex = track(createRoofInnerTexture(maxAniso));
   const blaugranaRimTex = track(createBlaugranaRimTexture(maxAniso));
 
-  const ROOF_SEGS = 96;
-  const ROOF_RIB_COUNT = 48;
-  const CLOSED_OCULUS_OFF = 7.4;
-  const CLOSED_MID_OFF = 22.8;
-  const ROOF_RIM_OFF = outerOffset + 2.5;
-  const OPEN_OCULUS_OFF = outerOffset - 3.05;
-  const OPEN_MID_OFF = outerOffset - 2.15;
+  // Permanent blue outer roof collar bridging the 3rd-tier floodlight rim to the outer rim
+  // Carries FUTUR CAMP NOU text + Barca & Spotify end logos even after the retractable canopy opens!
+  const collarMat = track(
+    new THREE.MeshStandardMaterial({
+      map: roofOuterTex,
+      emissive: new THREE.Color(0xc8e0ff),
+      emissiveMap: roofOuterTex,
+      emissiveIntensity: 0.42,
+      roughness: 0.42,
+      metalness: 0.24,
+      side: THREE.DoubleSide,
+    })
+  );
+  root.add(
+    new THREE.Mesh(
+      track(
+        createRectToOvalCapGeometry(
+          outerOffset - 2.6,
+          roofY + 0.42,
+          OVAL_ROOF_RX,
+          OVAL_ROOF_RZ,
+          roofY + 1.32,
+          160
+        )
+      ),
+      collarMat
+    )
+  );
 
-  const updatePerimeterBandInPlace = (
+  // Subtle glowing cool-white floodlight strip lining inner roof lip
+  const floodStripMat = track(new THREE.MeshBasicMaterial({ color: 0xf4f8ff, side: THREE.DoubleSide }));
+  root.add(
+    new THREE.Mesh(
+      track(createPerimeterBandGeometry(outerOffset - 2.9, roofY + 0.14, outerOffset - 2.5, roofY + 0.48, 160)),
+      floodStripMat
+    )
+  );
+
+  // =========================================================
+  // 4B. RETRACTABLE "FUTUR CAMP NOU" ROOF CANOPY
+  //     (Sleeker ~35% trimmed overhang revealing the full green pitch & lower stands from above -> opens on click!)
+  // =========================================================
+  const roofCoverGroup = new THREE.Group();
+  root.add(roofCoverGroup);
+
+  const ROOF_SEGS = 128;
+  const ROOF_RIB_COUNT = 52;
+
+  // Generous rounded-rectangle ("square radius") skylight opening revealing the pitch & inner stands from above
+  const CLOSED_OCULUS_HX = 46.5;
+  const CLOSED_OCULUS_HZ = 31.5;
+  const CLOSED_OCULUS_CR = 10.5;
+  const CLOSED_MID_RX = 69.5;
+  const CLOSED_MID_RZ = 55.5;
+
+  const OPEN_OCULUS_HX = 81.5;
+  const OPEN_OCULUS_HZ = 66.5;
+  const OPEN_OCULUS_CR = 31.0;
+  const OPEN_MID_RX = 88.0;
+  const OPEN_MID_RZ = 73.0;
+
+  const updateBandFromSamplers = (
     geo: THREE.BufferGeometry,
-    offBot: number,
-    yBot: number,
-    offTop: number,
-    yTop: number,
+    sampleInner: (s: number) => { x: number; z: number },
+    yInner: number,
+    sampleOuter: (s: number) => { x: number; z: number },
+    yOuter: number,
     segments: number
   ) => {
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i <= segments; i++) {
       const s = i / segments;
-      const pBot = sampleRoundedRect(offBot, s);
-      const pTop = sampleRoundedRect(offTop, s);
+      const pBot = sampleInner(s);
+      const pTop = sampleOuter(s);
       const idx = i * 2;
-      pos.setXYZ(idx, pBot.x, yBot, pBot.z);
-      pos.setXYZ(idx + 1, pTop.x, yTop, pTop.z);
+      pos.setXYZ(idx, pBot.x, yInner, pBot.z);
+      pos.setXYZ(idx + 1, pTop.x, yOuter, pTop.z);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
   };
 
-  // 1) Outer solid ribbed solar / Blaugrana canopy deck
+  // 1) Outer luminous FC Barcelona blue scalloped canopy carrying white "FUTUR CAMP NOU" + FCB & Spotify logos
   const outerCoverGeo = track(
-    createPerimeterBandGeometry(CLOSED_MID_OFF, roofY + 2.35, ROOF_RIM_OFF, roofY + 0.52, ROOF_SEGS)
+    createOvalBandGeometry(
+      CLOSED_MID_RX,
+      CLOSED_MID_RZ,
+      roofY + 2.95,
+      OVAL_ROOF_RX,
+      OVAL_ROOF_RZ,
+      roofY + 1.38,
+      ROOF_SEGS
+    )
   );
   const outerCoverMat = track(
     new THREE.MeshStandardMaterial({
       map: roofOuterTex,
-      emissive: new THREE.Color(0x2a4173),
+      emissive: new THREE.Color(0xc8e0ff),
       emissiveMap: roofOuterTex,
-      emissiveIntensity: 0.44,
-      roughness: 0.46,
-      metalness: 0.32,
+      emissiveIntensity: 0.46,
+      roughness: 0.4,
+      metalness: 0.22,
       transparent: true,
       opacity: 1,
       side: THREE.DoubleSide,
@@ -1539,20 +2083,28 @@ export function buildArena(
   const outerCoverMesh = new THREE.Mesh(outerCoverGeo, outerCoverMat);
   roofCoverGroup.add(outerCoverMesh);
 
-  // 2) Inner translucent pleated white PTFE tension-membrane canopy
+  // 2) Inner glowing pleated translucent Blaugrana tension canopy bridging rounded-rect oculus -> oval outer blue ring
   const innerCoverGeo = track(
-    createPerimeterBandGeometry(CLOSED_OCULUS_OFF, roofY + 1.55, CLOSED_MID_OFF, roofY + 2.35, ROOF_SEGS)
+    createOvalBandGeometry(
+      CLOSED_OCULUS_HX,
+      CLOSED_OCULUS_HZ,
+      roofY + 2.1,
+      CLOSED_MID_RX,
+      CLOSED_MID_RZ,
+      roofY + 2.95,
+      ROOF_SEGS
+    )
   );
   const innerCoverMat = track(
     new THREE.MeshStandardMaterial({
       map: roofInnerTex,
-      emissive: new THREE.Color(0xc5d8f5),
+      emissive: new THREE.Color(0xffb8d0),
       emissiveMap: roofInnerTex,
-      emissiveIntensity: 0.38,
-      roughness: 0.48,
-      metalness: 0.12,
+      emissiveIntensity: 0.56,
+      roughness: 0.44,
+      metalness: 0.08,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -1561,23 +2113,25 @@ export function buildArena(
   innerCoverMesh.renderOrder = 2;
   roofCoverGroup.add(innerCoverMesh);
 
-  // 3) Inner oval oculus metallic compression ring
+  // 3) Crisp bright-white rounded-rectangle ("square radius") oculus compression ring
   const oculusRingGeo = track(
-    createPerimeterBandGeometry(
-      CLOSED_OCULUS_OFF - 0.85,
-      roofY + 1.38,
-      CLOSED_OCULUS_OFF + 0.55,
-      roofY + 1.64,
+    createOvalBandGeometry(
+      CLOSED_OCULUS_HX - 1.0,
+      CLOSED_OCULUS_HZ - 0.9,
+      roofY + 1.94,
+      CLOSED_OCULUS_HX + 0.8,
+      CLOSED_OCULUS_HZ + 0.7,
+      roofY + 2.2,
       ROOF_SEGS
     )
   );
   const oculusRingMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xdbe5f5,
-      emissive: new THREE.Color(0x3a5282),
+      color: 0xf6f8fc,
+      emissive: new THREE.Color(0x9fb5d9),
       emissiveIntensity: 0.35,
-      roughness: 0.35,
-      metalness: 0.55,
+      roughness: 0.28,
+      metalness: 0.32,
       transparent: true,
       opacity: 1,
       side: THREE.DoubleSide,
@@ -1586,13 +2140,15 @@ export function buildArena(
   const oculusRingMesh = new THREE.Mesh(oculusRingGeo, oculusRingMat);
   roofCoverGroup.add(oculusRingMesh);
 
-  // 4) Iconic 360-degree inner Blaugrana sky-halo LED screen hanging around the oculus opening
+  // 4) Iconic 360-degree inner Blaugrana sky-halo LED screen hugging the rounded-rectangle oculus
   const oculusLedGeo = track(
-    createPerimeterBandGeometry(
-      CLOSED_OCULUS_OFF - 0.72,
-      roofY + 0.1,
-      CLOSED_OCULUS_OFF - 0.72,
-      roofY + 1.4,
+    createOvalBandGeometry(
+      CLOSED_OCULUS_HX - 0.85,
+      CLOSED_OCULUS_HZ - 0.78,
+      roofY + 0.62,
+      CLOSED_OCULUS_HX - 0.85,
+      CLOSED_OCULUS_HZ - 0.78,
+      roofY + 1.96,
       ROOF_SEGS,
       2
     )
@@ -1608,32 +2164,40 @@ export function buildArena(
   const oculusLedMesh = new THREE.Mesh(oculusLedGeo, oculusLedMat);
   roofCoverGroup.add(oculusLedMesh);
 
-  // 5) Exterior Blaugrana crimson & royal-blue illuminated cornice fascia
+  // 5) Subtle illuminated Blaugrana crimson-and-blue accent rim along the sleek oval roof cornice
   const blaugranaRimGeo = track(
-    createPerimeterBandGeometry(outerOffset + 1.75, roofY - 1.1, ROOF_RIM_OFF + 0.08, roofY + 0.54, ROOF_SEGS)
+    createOvalBandGeometry(
+      OVAL_ROOF_RX - 0.12,
+      OVAL_ROOF_RZ - 0.12,
+      roofY - 0.25,
+      OVAL_ROOF_RX + 0.08,
+      OVAL_ROOF_RZ + 0.08,
+      roofY + 0.45,
+      ROOF_SEGS
+    )
   );
   const blaugranaRimMat = track(
     new THREE.MeshBasicMaterial({
       map: blaugranaRimTex,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.9,
       side: THREE.DoubleSide,
     })
   );
   const blaugranaRimMesh = new THREE.Mesh(blaugranaRimGeo, blaugranaRimMat);
-  roofCoverGroup.add(blaugranaRimMesh);
+  root.add(blaugranaRimMesh);
 
-  // 6) 48 3D radial structural truss ribs telescoping cleanly outward during opening animation
-  const roofRibGeo = track(new THREE.BoxGeometry(0.28, 0.24, 1));
+  // 6) 52 3D radial structural truss ribs spanning smoothly from the rounded-rect oculus to the oval outer rim
+  const roofRibGeo = track(new THREE.BoxGeometry(0.22, 0.18, 1));
   const roofRibMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xcfd9e8,
-      emissive: new THREE.Color(0x283a5c),
-      emissiveIntensity: 0.28,
-      roughness: 0.36,
-      metalness: 0.62,
+      color: 0xeef3fb,
+      emissive: new THREE.Color(0x506896),
+      emissiveIntensity: 0.26,
+      roughness: 0.34,
+      metalness: 0.48,
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.9,
     })
   );
   const roofRibsInst = new THREE.InstancedMesh(roofRibGeo, roofRibMat, ROOF_RIB_COUNT);
@@ -1655,38 +2219,55 @@ export function buildArena(
     roofCoverGroup.visible = true;
 
     const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-    const oculusOff = THREE.MathUtils.lerp(CLOSED_OCULUS_OFF, OPEN_OCULUS_OFF, ease);
-    const midOff = THREE.MathUtils.lerp(CLOSED_MID_OFF, OPEN_MID_OFF, ease);
-    const yOculus = THREE.MathUtils.lerp(roofY + 1.55, roofY + 0.42, ease);
-    const yMid = THREE.MathUtils.lerp(roofY + 2.35, roofY + 0.48, ease);
-    const yRim = THREE.MathUtils.lerp(roofY + 0.52, roofY + 0.36, ease);
+    const ocHx = THREE.MathUtils.lerp(CLOSED_OCULUS_HX, OPEN_OCULUS_HX, ease);
+    const ocHz = THREE.MathUtils.lerp(CLOSED_OCULUS_HZ, OPEN_OCULUS_HZ, ease);
+    const ocCr = THREE.MathUtils.lerp(CLOSED_OCULUS_CR, OPEN_OCULUS_CR, ease);
+    const midRx = THREE.MathUtils.lerp(CLOSED_MID_RX, OPEN_MID_RX, ease);
+    const midRz = THREE.MathUtils.lerp(CLOSED_MID_RZ, OPEN_MID_RZ, ease);
 
-    updatePerimeterBandInPlace(outerCoverGeo, midOff, yMid, ROOF_RIM_OFF, yRim, ROOF_SEGS);
-    updatePerimeterBandInPlace(innerCoverGeo, oculusOff, yOculus, midOff, yMid, ROOF_SEGS);
-    updatePerimeterBandInPlace(
+    const yOculus = THREE.MathUtils.lerp(roofY + 2.1, roofY + 1.25, ease);
+    const yMid = THREE.MathUtils.lerp(roofY + 2.95, roofY + 1.36, ease);
+    const yRim = THREE.MathUtils.lerp(roofY + 1.38, roofY + 1.32, ease);
+
+    updateBandFromSamplers(
+      outerCoverGeo,
+      (s) => sampleOvalPerimeter(midRx, midRz, s),
+      yMid,
+      (s) => sampleOvalPerimeter(OVAL_ROOF_RX, OVAL_ROOF_RZ, s),
+      yRim,
+      ROOF_SEGS
+    );
+    updateBandFromSamplers(
+      innerCoverGeo,
+      (s) => sampleRoundedRectDims(ocHx, ocHz, ocCr, s),
+      yOculus,
+      (s) => sampleOvalPerimeter(midRx, midRz, s),
+      yMid,
+      ROOF_SEGS
+    );
+    updateBandFromSamplers(
       oculusRingGeo,
-      oculusOff - 0.85,
-      yOculus - 0.17,
-      oculusOff + 0.55,
-      yOculus + 0.09,
+      (s) => sampleRoundedRectDims(ocHx - 1.0, ocHz - 0.9, Math.max(2.0, ocCr - 0.6), s),
+      yOculus - 0.16,
+      (s) => sampleRoundedRectDims(ocHx + 0.8, ocHz + 0.7, ocCr + 0.5, s),
+      yOculus + 0.1,
       ROOF_SEGS
     );
-    updatePerimeterBandInPlace(
+    updateBandFromSamplers(
       oculusLedGeo,
-      oculusOff - 0.72,
-      yOculus - 1.45,
-      oculusOff - 0.72,
-      yOculus - 0.15,
+      (s) => sampleRoundedRectDims(ocHx - 0.85, ocHz - 0.78, Math.max(2.0, ocCr - 0.5), s),
+      yOculus - 1.48,
+      (s) => sampleRoundedRectDims(ocHx - 0.85, ocHz - 0.78, Math.max(2.0, ocCr - 0.5), s),
+      yOculus - 0.14,
       ROOF_SEGS
     );
 
-    // Update 48 3D structural ribs spanning from oculus ring to outer rim
     for (let i = 0; i < ROOF_RIB_COUNT; i++) {
       const s = i / ROOF_RIB_COUNT;
-      const pIn = sampleRoundedRect(oculusOff, s);
-      const pOut = sampleRoundedRect(ROOF_RIM_OFF - 0.25, s);
-      roofRibStart.set(pIn.x, yOculus + 0.14, pIn.z);
-      roofRibEnd.set(pOut.x, yRim + 0.18, pOut.z);
+      const pIn = sampleRoundedRectDims(ocHx, ocHz, ocCr, s);
+      const pOut = sampleOvalPerimeter(OVAL_ROOF_RX - 0.4, OVAL_ROOF_RZ - 0.4, s);
+      roofRibStart.set(pIn.x, yOculus + 0.1, pIn.z);
+      roofRibEnd.set(pOut.x, yRim + 0.1, pOut.z);
       roofRibMid.addVectors(roofRibStart, roofRibEnd).multiplyScalar(0.5);
       roofRibDir.subVectors(roofRibEnd, roofRibStart);
       const len = Math.max(0.2, roofRibDir.length());
@@ -1702,11 +2283,10 @@ export function buildArena(
 
     const fade = ease < 0.74 ? 1 : Math.max(0, 1 - (ease - 0.74) / 0.26);
     outerCoverMat.opacity = fade;
-    innerCoverMat.opacity = 0.88 * fade;
+    innerCoverMat.opacity = 0.92 * fade;
     oculusRingMat.opacity = fade;
     oculusLedMat.opacity = 0.96 * fade;
-    blaugranaRimMat.opacity = 0.92 * fade;
-    roofRibMat.opacity = 0.96 * fade;
+    roofRibMat.opacity = 0.9 * fade;
   };
 
   let roofTargetOpen = false;
@@ -1738,253 +2318,164 @@ export function buildArena(
   applyRoofState(0);
   lastAppliedRoofProgress = 0;
 
-  // Full-stadium invisible click proxy (layer 3) so clicking ANYWHERE on the covered stadium opens the roof!
+  // Full-stadium oval invisible click proxy (layer 3) so clicking ANYWHERE on the covered stadium opens the roof!
   const roofHitMat = track(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
   const roofHitMeshes: THREE.Mesh[] = [];
   const roofTopHitMesh = new THREE.Mesh(
-    track(createPerimeterBandGeometry(0.1, roofY + 1.8, ROOF_RIM_OFF + 1.2, roofY + 0.6, 48)),
+    track(createOvalBandGeometry(1.0, 0.8, roofY + 2.4, OVAL_ROOF_RX + 1.4, OVAL_ROOF_RZ + 1.4, roofY + 1.4, 64)),
     roofHitMat
   );
   roofTopHitMesh.layers.set(3);
   root.add(roofTopHitMesh);
   roofHitMeshes.push(roofTopHitMesh);
 
-  const roofCenterHitGeo = track(new THREE.PlaneGeometry(118, 84));
-  roofCenterHitGeo.rotateX(-Math.PI / 2);
-  const roofCenterHitMesh = new THREE.Mesh(roofCenterHitGeo, roofHitMat);
-  roofCenterHitMesh.position.y = roofY + 1.2;
-  roofCenterHitMesh.layers.set(3);
-  root.add(roofCenterHitMesh);
-  roofHitMeshes.push(roofCenterHitMesh);
-
   const roofWallHitMesh = new THREE.Mesh(
-    track(createPerimeterBandGeometry(outerOffset + 1.8, 0, ROOF_RIM_OFF + 1.0, roofY + 1.0, 48)),
+    track(createOvalBandGeometry(OVAL_ROOF_RX + 0.5, OVAL_ROOF_RZ + 0.5, 0, OVAL_ROOF_RX + 0.8, OVAL_ROOF_RZ + 0.8, roofY + 1.5, 64)),
     roofHitMat
   );
   roofWallHitMesh.layers.set(3);
   root.add(roofWallHitMesh);
   roofHitMeshes.push(roofWallHitMesh);
 
-  // Procedural multi-bulb LED stadium floodlight face texture
-  const lampFaceCanvas = document.createElement('canvas');
-  lampFaceCanvas.width = 256;
-  lampFaceCanvas.height = 128;
-  const lfCtx = lampFaceCanvas.getContext('2d');
-  if (lfCtx) {
-    lfCtx.fillStyle = '#0e1624';
-    lfCtx.fillRect(0, 0, 256, 128);
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 8; col++) {
-        const cx = 18 + col * 31.4;
-        const cy = 18 + row * 30.6;
-        const g = lfCtx.createRadialGradient(cx, cy, 1, cx, cy, 13);
+  // Continuous 360-degree connected stadium LED floodlight ring hugging the entire inner upper rim
+  const ringLedCanvas = document.createElement('canvas');
+  ringLedCanvas.width = 512;
+  ringLedCanvas.height = 128;
+  const rlCtx = ringLedCanvas.getContext('2d');
+  if (rlCtx) {
+    // Smooth bright continuous LED light bar core with subtle diode matrix texture
+    const bgGrad = rlCtx.createLinearGradient(0, 0, 0, 128);
+    bgGrad.addColorStop(0.0, '#182438');
+    bgGrad.addColorStop(0.14, '#cce4ff');
+    bgGrad.addColorStop(0.5, '#ffffff');
+    bgGrad.addColorStop(0.86, '#cce4ff');
+    bgGrad.addColorStop(1.0, '#182438');
+    rlCtx.fillStyle = bgGrad;
+    rlCtx.fillRect(0, 0, 512, 128);
+
+    // Fine repeating LED module dividers & luminous spots so the continuous ring reads as high-output stadium LEDs
+    for (let col = 0; col < 16; col++) {
+      const cx = (col + 0.5) * 32;
+      for (let row = 0; row < 3; row++) {
+        const cy = 28 + row * 36;
+        const g = rlCtx.createRadialGradient(cx, cy, 2, cx, cy, 18);
         g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-        g.addColorStop(0.45, 'rgba(235,246,255,0.96)');
-        g.addColorStop(0.75, 'rgba(175,214,255,0.45)');
-        g.addColorStop(1.0, 'rgba(16,28,48,0)');
-        lfCtx.fillStyle = g;
-        lfCtx.fillRect(cx - 14, cy - 14, 28, 28);
+        g.addColorStop(0.55, 'rgba(238,248,255,0.92)');
+        g.addColorStop(1.0, 'rgba(180,218,255,0.0)');
+        rlCtx.fillStyle = g;
+        rlCtx.fillRect(cx - 18, cy - 18, 36, 36);
       }
+      // Ultra-subtle module seam
+      rlCtx.fillStyle = 'rgba(22, 36, 58, 0.24)';
+      rlCtx.fillRect(col * 32, 0, 1.5, 128);
     }
   }
-  const lampFaceTex = track(new THREE.CanvasTexture(lampFaceCanvas));
-  lampFaceTex.colorSpace = THREE.SRGBColorSpace;
+  const ringLedTex = track(new THREE.CanvasTexture(ringLedCanvas));
+  ringLedTex.colorSpace = THREE.SRGBColorSpace;
+  ringLedTex.wrapS = THREE.RepeatWrapping;
+  ringLedTex.wrapT = THREE.ClampToEdgeWrapping;
+  ringLedTex.anisotropy = maxAniso;
 
-  // Soft additive radial glare halo texture for floodlight heads
-  const haloCanvas = document.createElement('canvas');
-  haloCanvas.width = 128;
-  haloCanvas.height = 128;
-  const hCtx = haloCanvas.getContext('2d');
-  if (hCtx) {
-    const hg = hCtx.createRadialGradient(64, 64, 2, 64, 64, 63);
-    hg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    hg.addColorStop(0.18, 'rgba(232,244,255,0.78)');
-    hg.addColorStop(0.48, 'rgba(155,202,255,0.22)');
-    hg.addColorStop(1.0, 'rgba(0,0,0,0.0)');
-    hCtx.fillStyle = hg;
-    hCtx.fillRect(0, 0, 128, 128);
+  const ringGlowCanvas = document.createElement('canvas');
+  ringGlowCanvas.width = 64;
+  ringGlowCanvas.height = 128;
+  const rgCtx = ringGlowCanvas.getContext('2d');
+  if (rgCtx) {
+    const gg = rgCtx.createLinearGradient(0, 0, 0, 128);
+    gg.addColorStop(0.0, 'rgba(165,212,255,0.0)');
+    gg.addColorStop(0.28, 'rgba(218,238,255,0.42)');
+    gg.addColorStop(0.50, 'rgba(255,255,255,0.88)');
+    gg.addColorStop(0.72, 'rgba(218,238,255,0.42)');
+    gg.addColorStop(1.0, 'rgba(165,212,255,0.0)');
+    rgCtx.fillStyle = gg;
+    rgCtx.fillRect(0, 0, 64, 128);
   }
-  const haloTex = track(new THREE.CanvasTexture(haloCanvas));
+  const ringGlowTex = track(new THREE.CanvasTexture(ringGlowCanvas));
+  ringGlowTex.colorSpace = THREE.SRGBColorSpace;
 
-  // Soft tapered volumetric light-beam texture (bright at lamp head, fading softly to pitch)
-  const beamCanvas = document.createElement('canvas');
-  beamCanvas.width = 128;
-  beamCanvas.height = 256;
-  const bCtx = beamCanvas.getContext('2d');
-  if (bCtx) {
-    const bg = bCtx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0.0, 'rgba(230,242,255,0.62)');
-    bg.addColorStop(0.28, 'rgba(205,228,255,0.28)');
-    bg.addColorStop(0.72, 'rgba(185,218,255,0.08)');
-    bg.addColorStop(1.0, 'rgba(185,218,255,0.0)');
-    bCtx.fillStyle = bg;
-    bCtx.fillRect(0, 0, 128, 256);
-    // Soften horizontal edges for smooth atmospheric cone
-    bCtx.globalCompositeOperation = 'destination-in';
-    const mask = bCtx.createLinearGradient(0, 0, 128, 0);
-    mask.addColorStop(0.0, 'rgba(255,255,255,0)');
-    mask.addColorStop(0.25, 'rgba(255,255,255,0.85)');
-    mask.addColorStop(0.5, 'rgba(255,255,255,1)');
-    mask.addColorStop(0.75, 'rgba(255,255,255,0.85)');
-    mask.addColorStop(1.0, 'rgba(255,255,255,0)');
-    bCtx.fillStyle = mask;
-    bCtx.fillRect(0, 0, 128, 256);
-  }
-  const beamTex = track(new THREE.CanvasTexture(beamCanvas));
-
-  // Inner roof lip secondary floodlight bank panels (16 around ring)
-  const lampPanelGeo = track(new THREE.BoxGeometry(5.6, 1.25, 0.45));
-  const lampPanelMat = track(new THREE.MeshBasicMaterial({ map: lampFaceTex, color: 0xffffff }));
-  const floodCount = 16;
-  const floodInst = new THREE.InstancedMesh(lampPanelGeo, lampPanelMat, floodCount);
-  const smallHaloMat = track(
-    new THREE.SpriteMaterial({
-      map: haloTex,
-      color: 0xe6f2ff,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+  const FLOOD_RING_SEGS = 144;
+  const floodRingHousingMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x162032,
+      roughness: 0.42,
+      metalness: 0.68,
+      side: THREE.DoubleSide,
     })
   );
-  for (let i = 0; i < floodCount; i++) {
-    const p = sampleRoundedRect(outerOffset - 2.9, (i + 0.5) / floodCount);
-    dummy.position.set(p.x, roofY + 0.25, p.z);
-    dummy.rotation.set(0.32, Math.atan2(-p.nx, -p.nz), 0);
-    dummy.scale.setScalar(1);
-    dummy.updateMatrix();
-    floodInst.setMatrixAt(i, dummy.matrix);
+  // Sleek continuous upper gantry rail & back hood holding the 360° connected floodlight ring
+  root.add(
+    new THREE.Mesh(
+      track(
+        createPerimeterBandGeometry(
+          outerOffset - 3.05,
+          roofY + 0.62,
+          outerOffset - 1.55,
+          roofY + 0.72,
+          FLOOD_RING_SEGS
+        )
+      ),
+      floodRingHousingMat
+    )
+  );
+  root.add(
+    new THREE.Mesh(
+      track(
+        createPerimeterBandGeometry(
+          outerOffset - 1.55,
+          roofY - 0.12,
+          outerOffset - 1.55,
+          roofY + 0.72,
+          FLOOD_RING_SEGS
+        )
+      ),
+      floodRingHousingMat
+    )
+  );
 
-    if (i % 2 === 0) {
-      const sp = new THREE.Sprite(smallHaloMat);
-      sp.position.set(p.x - p.nx * 0.4, roofY + 0.4, p.z - p.nz * 0.4);
-      sp.scale.set(9.5, 9.5, 1);
-      root.add(sp);
-    }
-  }
-  floodInst.instanceMatrix.needsUpdate = true;
-  floodInst.computeBoundingSphere();
-  root.add(floodInst);
-
-  // Iconic towering Camp Nou stadium floodlight pylons + glowing LED arrays + volumetric beams
-  const pylonMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x262f3e, roughness: 0.55, metalness: 0.65 })
+  // Continuous 360° connected glowing stadium LED floodlight band angled smoothly inward toward the pitch
+  const floodRingLightGeo = track(
+    createPerimeterBandGeometry(
+      outerOffset - 2.98,
+      roofY - 0.18,
+      outerOffset - 1.98,
+      roofY + 0.64,
+      FLOOD_RING_SEGS,
+      44
+    )
   );
-  const housingBackMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x161d28, roughness: 0.48, metalness: 0.72 })
-  );
-  const bankFaceMat = track(new THREE.MeshBasicMaterial({ map: lampFaceTex, color: 0xffffff }));
-  const pylonHaloMat = track(
-    new THREE.SpriteMaterial({
-      map: haloTex,
-      color: 0xf4f8ff,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  const floodBeamMat = track(
+  const floodRingLightMat = track(
     new THREE.MeshBasicMaterial({
-      map: beamTex,
-      color: 0xdcecff,
+      map: ringLedTex,
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+    })
+  );
+  root.add(new THREE.Mesh(floodRingLightGeo, floodRingLightMat));
+
+  // Continuous 360° soft luminous bloom band wrapping the connected floodlight ring
+  const floodRingGlowGeo = track(
+    createPerimeterBandGeometry(
+      outerOffset - 3.45,
+      roofY - 0.65,
+      outerOffset - 1.65,
+      roofY + 0.95,
+      FLOOD_RING_SEGS
+    )
+  );
+  const floodRingGlowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: ringGlowTex,
+      color: 0xe6f3ff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.44,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     })
   );
-
-  // 8 balanced roof-edge floodlight towers (4 corners + 4 mid-stand pylons)
-  const towerSlots = [0.06, 0.19, 0.31, 0.44, 0.56, 0.69, 0.81, 0.94];
-  const floodPoleGeo = track(new THREE.BoxGeometry(0.65, 10.5, 0.65));
-  const braceGeo = track(new THREE.BoxGeometry(0.45, 7.6, 0.45));
-  const headHousingGeo = track(new THREE.BoxGeometry(8.8, 3.8, 0.72));
-  const headFaceGeo = track(new THREE.PlaneGeometry(8.4, 3.4));
-  const floodBeamGeo = track(new THREE.CylinderGeometry(3.2, 16.5, 62, 18, 1, true));
-
-  towerSlots.forEach((slot, idx) => {
-    const isCorner = idx % 2 === 0;
-    const towerH = isCorner ? 10.2 : 7.8;
-    const p = sampleRoundedRect(outerOffset + 1.0, slot);
-    const towerGroup = new THREE.Group();
-    towerGroup.position.set(p.x, roofY + 0.1, p.z);
-
-    // Dual structural steel legs anchoring the floodlight bank to the stadium rim
-    const yawInward = Math.atan2(-p.nx, -p.nz);
-    towerGroup.rotation.y = yawInward;
-
-    const legOffset = 2.4;
-    for (const side of [-1, 1]) {
-      const pole = new THREE.Mesh(floodPoleGeo, pylonMat);
-      pole.position.set(side * legOffset, towerH * 0.5 - 0.3, -0.3);
-      pole.scale.set(1, towerH / 10.5, 1);
-      pole.rotation.x = 0.08;
-      towerGroup.add(pole);
-
-      const brace = new THREE.Mesh(braceGeo, pylonMat);
-      brace.position.set(side * legOffset, towerH * 0.35, -1.65);
-      brace.scale.set(1, (towerH * 0.72) / 7.6, 1);
-      brace.rotation.x = -0.36;
-      towerGroup.add(brace);
-    }
-
-    // Wide angled lamp head tilted down toward the football pitch
-    const head = new THREE.Group();
-    head.position.set(0, towerH + 0.5, 0.45);
-    head.rotation.x = 0.54;
-
-    const housing = new THREE.Mesh(headHousingGeo, housingBackMat);
-    head.add(housing);
-
-    const lampFace = new THREE.Mesh(headFaceGeo, bankFaceMat);
-    lampFace.position.z = 0.44;
-    head.add(lampFace);
-
-    towerGroup.add(head);
-
-    // Bright soft radial flare sprite hovering slightly in front of each lamp bank
-    const haloWorld = new THREE.Sprite(pylonHaloMat);
-    haloWorld.position.set(0, towerH + 0.5, 1.3);
-    haloWorld.scale.set(isCorner ? 22 : 18, isCorner ? 16 : 13, 1);
-    towerGroup.add(haloWorld);
-
-    root.add(towerGroup);
-
-    // Volumetric light beam shaft pointing cleanly from floodlight bank toward pitch center
-    const headWorld = new THREE.Vector3(
-      p.x - p.nx * 0.6,
-      roofY + towerH + 0.5,
-      p.z - p.nz * 0.6
-    );
-    const targetWorld = new THREE.Vector3(p.x * 0.22, 0.2, p.z * 0.22);
-    const dir = targetWorld.clone().sub(headWorld);
-    const len = dir.length();
-    const beam = new THREE.Mesh(floodBeamGeo, floodBeamMat);
-    beam.position.copy(headWorld).addScaledVector(dir, 0.5);
-    beam.scale.set(isCorner ? 1.0 : 0.85, len / 62, isCorner ? 1.0 : 0.85);
-    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
-    beam.renderOrder = 2;
-    root.add(beam);
-  });
-
-  // Exterior structural vertical concrete ribs
-  const ribCount = 60;
-  const ribGeo = track(new THREE.BoxGeometry(0.62, roofY + 0.6, 2.0));
-  const ribMat = track(new THREE.MeshStandardMaterial({ color: 0x454c5c, roughness: 0.78, metalness: 0.12 }));
-  const ribInst = new THREE.InstancedMesh(ribGeo, ribMat, ribCount);
-  for (let i = 0; i < ribCount; i++) {
-    const p = sampleRoundedRect(outerOffset + 1.2, i / ribCount);
-    dummy.position.set(p.x, roofY / 2, p.z);
-    dummy.rotation.set(0, Math.atan2(p.nx, p.nz), 0);
-    dummy.scale.setScalar(1);
-    dummy.updateMatrix();
-    ribInst.setMatrixAt(i, dummy.matrix);
-  }
-  ribInst.instanceMatrix.needsUpdate = true;
-  ribInst.computeBoundingSphere();
-  root.add(ribInst);
+  const floodRingGlowMesh = new THREE.Mesh(floodRingGlowGeo, floodRingGlowMat);
+  floodRingGlowMesh.renderOrder = 3;
+  root.add(floodRingGlowMesh);
 
   // =========================================================
   // 5. ALL-STADIUM INSTANCED ROUNDED CHAIRS — SPOTIFY CAMP NOU GRADIENT

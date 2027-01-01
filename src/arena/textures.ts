@@ -570,27 +570,28 @@ export function createBarcelonaGroundTexture(maxAnisotropy: number): THREE.Canva
   canvas.height = s;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0c121e';
+  ctx.fillStyle = '#09101d';
   ctx.fillRect(0, 0, s, s);
 
-  // Warm ambient city plaza glow radiating around Camp Nou esplanade
-  const g = ctx.createRadialGradient(s / 2, s / 2, 130, s / 2, s / 2, s * 0.49);
-  g.addColorStop(0, '#2a2e38');
-  g.addColorStop(0.45, '#1a1f2c');
-  g.addColorStop(0.75, '#111622');
-  g.addColorStop(1, '#080c15');
+  // Warm ambient city plaza glow around Camp Nou fading smoothly into deep night outer terrain
+  const g = ctx.createRadialGradient(s / 2, s / 2, 110, s / 2, s / 2, s * 0.49);
+  g.addColorStop(0, '#252b38');
+  g.addColorStop(0.32, '#181e2d');
+  g.addColorStop(0.56, '#101726');
+  g.addColorStop(0.8, '#0b1220');
+  g.addColorStop(1, '#080e1a');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, s, s);
 
   // Subtle paved promenade radial joints
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 224, 175, 0.045)';
+  ctx.strokeStyle = 'rgba(255, 224, 175, 0.04)';
   ctx.lineWidth = 2;
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2;
     ctx.beginPath();
-    ctx.moveTo(s / 2 + Math.cos(a) * 180, s / 2 + Math.sin(a) * 180);
-    ctx.lineTo(s / 2 + Math.cos(a) * 340, s / 2 + Math.sin(a) * 340);
+    ctx.moveTo(s / 2 + Math.cos(a) * 160, s / 2 + Math.sin(a) * 160);
+    ctx.lineTo(s / 2 + Math.cos(a) * 300, s / 2 + Math.sin(a) * 300);
     ctx.stroke();
   }
   ctx.restore();
@@ -598,6 +599,38 @@ export function createBarcelonaGroundTexture(maxAnisotropy: number): THREE.Canva
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a linear radial alpha dissolve map so the outer Barcelona ground disc
+ * melts invisibly into the sky horizon with zero visible circular cutoff.
+ */
+export function createGroundAlphaTexture(): THREE.CanvasTexture {
+  const s = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, s, s);
+
+  const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.24, s / 2, s / 2, s * 0.485);
+  g.addColorStop(0.0, '#ffffff');
+  g.addColorStop(0.28, '#ffffff');
+  g.addColorStop(0.50, '#d2d2d2');
+  g.addColorStop(0.70, '#787878');
+  g.addColorStop(0.86, '#222222');
+  g.addColorStop(0.96, '#040404');
+  g.addColorStop(1.0, '#000000');
+
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
 }

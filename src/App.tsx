@@ -199,6 +199,7 @@ export default function App() {
         activeSectionId={activeSectionId}
         activeSeatId={activeSeatId}
         heldSeatIds={currentMatchHeldSeatIds}
+        matchTime={selectedMatch.time}
         roofOpen={roofOpen}
         onOpenRoof={handleOpenRoof}
         onHoverChange={setHoverAnchor}

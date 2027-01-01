@@ -25,6 +25,7 @@ interface ArenaViewportProps {
   activeSectionId: string | null;
   activeSeatId: string | null;
   heldSeatIds: Set<string>;
+  matchTime: string;
   roofOpen: boolean;
   onOpenRoof: () => void;
   onHoverChange: (anchor: HoverAnchor | null) => void;
@@ -55,6 +56,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   activeSectionId,
   activeSeatId,
   heldSeatIds,
+  matchTime,
   roofOpen,
   onOpenRoof,
   onHoverChange,
@@ -70,6 +72,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const activeSectionIdRef = useRef<string | null>(activeSectionId);
   const activeSeatIdRef = useRef<string | null>(activeSeatId);
   const heldSeatIdsRef = useRef<Set<string>>(heldSeatIds);
+  const matchTimeRef = useRef<string>(matchTime);
   const roofOpenRef = useRef<boolean>(roofOpen);
   const onOpenRoofRef = useRef(onOpenRoof);
   const onHoverChangeRef = useRef(onHoverChange);
@@ -81,11 +84,13 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const rebuildSeatsTriggerRef = useRef<(() => void) | null>(null);
   const updateColorsTriggerRef = useRef<(() => void) | null>(null);
   const updateRoofTriggerRef = useRef<((open: boolean) => void) | null>(null);
+  const updateMatchTimeTriggerRef = useRef<((time: string) => void) | null>(null);
 
   viewModeRef.current = viewMode;
   activeSectionIdRef.current = activeSectionId;
   activeSeatIdRef.current = activeSeatId;
   heldSeatIdsRef.current = heldSeatIds;
+  matchTimeRef.current = matchTime;
   roofOpenRef.current = roofOpen;
   onOpenRoofRef.current = onOpenRoof;
   onHoverChangeRef.current = onHoverChange;
@@ -105,6 +110,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   useEffect(() => {
     updateRoofTriggerRef.current?.(roofOpen);
   }, [roofOpen]);
+
+  useEffect(() => {
+    updateMatchTimeTriggerRef.current?.(matchTime);
+  }, [matchTime]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -155,10 +164,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
-    // Scene, Fog & Luminous Floodlit Mediterranean Night Sky (low fog so zoomed-out mobile stays bright & crisp)
+    // Scene, Fog & Luminous Floodlit Mediterranean Night / Match-Time Sky
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x101c31);
-    scene.fog = new THREE.FogExp2(0x101c31, 0.00115);
+    const bgColor = new THREE.Color(0x0b1426);
+    scene.background = bgColor;
+    const fog = new THREE.FogExp2(0x0b1426, 0.00145);
+    scene.fog = fog;
 
     // Procedural Studio Environment Reflection
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -169,7 +180,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     // Camera (automatically zoomed out cleanly on mobile/portrait aspect ratios)
     const initialAspect = width / Math.max(height, 1);
     let currentOverviewPos = getOverviewCamPos(initialAspect);
-    const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.75, 560);
+    const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.82, 720);
     camera.position.copy(currentOverviewPos);
 
     // OrbitControls (enabled strictly in overview mode)
@@ -444,9 +455,16 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     updateRoofTriggerRef.current = (open: boolean) => {
       arena.setRoofOpen(open);
     };
+    updateMatchTimeTriggerRef.current = (time: string) => {
+      arena.setMatchTime(time);
+    };
 
     // Initial state sync
+    arena.setMatchTime(matchTimeRef.current);
     arena.setRoofOpen(roofOpenRef.current);
+    arena.updateSky(camera.position, 0, 0);
+    bgColor.copy(arena.skyHorizonColor);
+    fog.color.copy(arena.skyHorizonColor);
     rebuildSeats();
     arena.updateSectionVisuals(null, null, viewModeRef.current === 'overview');
 
@@ -828,6 +846,9 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         camera.quaternion.setFromEuler(_euler);
       }
 
+      arena.updateSky(camera.position, elapsedSec, dt);
+      bgColor.copy(arena.skyHorizonColor);
+      fog.color.copy(arena.skyHorizonColor);
       renderer.render(scene, camera);
 
       if (isSoftwareGl) afterDraw(tick);

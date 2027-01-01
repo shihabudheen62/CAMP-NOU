@@ -15,6 +15,7 @@ import {
   createCityWindowTexture,
   createFacadeTexture,
   createGoalNetTexture,
+  createGroundAlphaTexture,
   createLedRibbonTexture,
   createLightPoolTexture,
   createPerimeterBoardTexture,
@@ -47,7 +48,10 @@ export interface BuiltArena {
   sectionOverlays: Map<string, THREE.Mesh>;
   sectionHighlightBorders: Map<string, THREE.LineLoop>;
   ledTextures: THREE.CanvasTexture[];
+  skyHorizonColor: THREE.Color;
   updateLivingDetails: (elapsedSec: number, dt: number) => void;
+  updateSky: (cameraPos: THREE.Vector3, elapsedSec: number, dt: number) => void;
+  setMatchTime: (timeStr: string) => void;
   setRoofOpen: (open: boolean) => void;
   rebuildActiveSectionSeats: (
     sectionId: string | null,
@@ -251,8 +255,256 @@ export function buildArena(
   const boardTex = track(createPerimeterBoardTexture(maxAniso));
   const facadeTex = track(createFacadeTexture(maxAniso));
   const groundTex = track(createBarcelonaGroundTexture(maxAniso));
+  const groundAlphaTex = track(createGroundAlphaTexture());
   const cityWinTex = track(createCityWindowTexture());
   const poolTex = track(createLightPoolTexture());
+
+  // =========================================================
+  // 0. MATCH-TIME-SYNCED 360° BARCELONA SKY DOME (NIGHT / TWILIGHT / DUSK)
+  // =========================================================
+  interface SkyPreset {
+    horizonColor: THREE.Color;
+    midSkyColor: THREE.Color;
+    zenithColor: THREE.Color;
+    cloudShadow: THREE.Color;
+    cloudLight: THREE.Color;
+    sunsetColor: THREE.Color;
+    sunsetStrength: number;
+    starOpacity: number;
+    moonOpacity: number;
+  }
+
+  const SKY_PRESETS: Record<'night' | 'twilight' | 'dusk', SkyPreset> = {
+    // 20:45 / 21:00 / 21:30 — Authentic Barcelona Night Match under floodlights, moon & stars
+    night: {
+      horizonColor: new THREE.Color(0x0b1426),
+      midSkyColor: new THREE.Color(0x050b1b),
+      zenithColor: new THREE.Color(0x02050f),
+      cloudShadow: new THREE.Color(0x050a16),
+      cloudLight: new THREE.Color(0x1a2c4d),
+      sunsetColor: new THREE.Color(0x152544),
+      sunsetStrength: 0.24,
+      starOpacity: 1.0,
+      moonOpacity: 1.0,
+    },
+    // 19:00 — Deep Mediterranean Blue-Hour Twilight
+    twilight: {
+      horizonColor: new THREE.Color(0x18213a),
+      midSkyColor: new THREE.Color(0x0b1630),
+      zenithColor: new THREE.Color(0x040a1c),
+      cloudShadow: new THREE.Color(0x0b1124),
+      cloudLight: new THREE.Color(0x3a486c),
+      sunsetColor: new THREE.Color(0x7c4036),
+      sunsetStrength: 0.52,
+      starOpacity: 0.62,
+      moonOpacity: 0.68,
+    },
+    // 18:30 — Warm Late-Evening Golden Dusk
+    dusk: {
+      horizonColor: new THREE.Color(0x27233b),
+      midSkyColor: new THREE.Color(0x142042),
+      zenithColor: new THREE.Color(0x071028),
+      cloudShadow: new THREE.Color(0x13192e),
+      cloudLight: new THREE.Color(0x76505c),
+      sunsetColor: new THREE.Color(0xbf5a34),
+      sunsetStrength: 0.82,
+      starOpacity: 0.24,
+      moonOpacity: 0.30,
+    },
+  };
+
+  function getSkyPresetForTime(timeStr: string): SkyPreset {
+    const parts = timeStr.split(':');
+    const h = Number(parts[0] ?? 21);
+    const m = Number(parts[1] ?? 0);
+    const hour = (Number.isFinite(h) ? h : 21) + (Number.isFinite(m) ? m : 0) / 60;
+    if (hour >= 20.0 || hour < 5.5) return SKY_PRESETS.night;
+    if (hour >= 18.85) return SKY_PRESETS.twilight;
+    return SKY_PRESETS.dusk;
+  }
+
+  let targetSkyPreset: SkyPreset = SKY_PRESETS.night;
+
+  const skyHorizonColor = SKY_PRESETS.night.horizonColor.clone();
+  const skyUniforms = {
+    uTime: { value: 0 },
+    uHorizonShift: { value: -0.22 },
+    uSunDir: { value: new THREE.Vector3(-0.32, 0.08, -0.94).normalize() },
+    uMoonDir: { value: new THREE.Vector3(0.54, 0.16, -0.82).normalize() },
+    uHorizonColor: { value: skyHorizonColor },
+    uMidSkyColor: { value: SKY_PRESETS.night.midSkyColor.clone() },
+    uZenithColor: { value: SKY_PRESETS.night.zenithColor.clone() },
+    uCloudShadow: { value: SKY_PRESETS.night.cloudShadow.clone() },
+    uCloudLight: { value: SKY_PRESETS.night.cloudLight.clone() },
+    uSunsetColor: { value: SKY_PRESETS.night.sunsetColor.clone() },
+    uSunsetStrength: { value: SKY_PRESETS.night.sunsetStrength },
+    uStarOpacity: { value: SKY_PRESETS.night.starOpacity },
+    uMoonOpacity: { value: SKY_PRESETS.night.moonOpacity },
+  };
+
+  const skyMat = track(
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uHorizonShift;
+        uniform vec3 uSunDir;
+        uniform vec3 uMoonDir;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uMidSkyColor;
+        uniform vec3 uZenithColor;
+        uniform vec3 uCloudShadow;
+        uniform vec3 uCloudLight;
+        uniform vec3 uSunsetColor;
+        uniform float uSunsetStrength;
+        uniform float uStarOpacity;
+        uniform float uMoonOpacity;
+        varying vec3 vDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float valueNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float amp = 0.52;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            v += amp * valueNoise(p);
+            p = rot * p * 2.04 + vec2(17.1, 31.7);
+            amp *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec3 dir = normalize(vDir);
+          float y = clamp((dir.y - uHorizonShift) / (1.0 - max(0.0, -uHorizonShift) * 0.35), -0.45, 1.0);
+
+          // Exact match at and below horizon so ground & fog merge with zero seam
+          float midBlend  = smoothstep(0.02, 0.36, y);
+          float highBlend = smoothstep(0.30, 0.92, y);
+
+          vec3 sky = mix(uHorizonColor, uMidSkyColor, midBlend);
+          sky = mix(sky, uZenithColor, highBlend);
+
+          // Directional horizon glow (subtle coastal night haze at 21:00, warm sunset afterglow at 18:30)
+          vec3 shiftedDir = normalize(vec3(dir.x, max(y, -0.2), dir.z));
+          float sunAlign = max(dot(shiftedDir, uSunDir), 0.0);
+          float horizonBand = exp(-abs(y - 0.025) * 7.5) * smoothstep(-0.08, 0.015, y);
+          float glowBroad = pow(sunAlign, 2.4) * horizonBand;
+          float glowCore  = pow(sunAlign, 9.0) * exp(-abs(y - 0.02) * 14.0) * smoothstep(-0.06, 0.015, y);
+          sky += uSunsetColor * (glowBroad * 0.68 + glowCore * 0.55) * uSunsetStrength;
+
+          // Luminous nocturnal moon + soft atmospheric halo
+          float moonAlign = max(dot(shiftedDir, uMoonDir), 0.0);
+          float moonDisc = smoothstep(0.9986, 0.99935, moonAlign);
+          float moonHalo = pow(moonAlign, 26.0) * 0.34 + pow(moonAlign, 6.0) * 0.075;
+          float moonVis = smoothstep(-0.01, 0.05, y) * uMoonOpacity;
+          sky += vec3(0.45, 0.60, 0.88) * moonHalo * moonVis;
+          sky += vec3(0.95, 0.97, 1.0) * moonDisc * 1.45 * moonVis;
+
+          // Layered drifting nocturnal/evening clouds on curved sky canopy
+          float cloudMask = 0.0;
+          if (y > -0.01) {
+            float elev = max(y, 0.0) + 0.25;
+            vec2 cloudUv = (dir.xz / elev) * 1.18;
+            vec2 drift1 = vec2(uTime * 0.0068, uTime * 0.0024);
+            vec2 drift2 = vec2(-uTime * 0.0042, uTime * 0.0038);
+
+            float c1 = fbm(cloudUv * 1.38 + drift1);
+            float c2 = fbm(cloudUv * 2.72 + drift2 + vec2(4.2, -2.9));
+            float cloudShape = c1 * 0.68 + c2 * 0.32;
+
+            cloudMask = smoothstep(0.47, 0.78, cloudShape);
+            float cloudFade = smoothstep(0.01, 0.11, y) * (1.0 - smoothstep(0.68, 0.98, y) * 0.45);
+            cloudMask *= cloudFade;
+
+            float cloudTopLit = smoothstep(0.32, 0.72, c2);
+            vec3 moonRim = vec3(0.32, 0.46, 0.74) * pow(moonAlign, 3.5) * uMoonOpacity;
+            vec3 duskRim = uSunsetColor * pow(sunAlign, 2.2) * uSunsetStrength * 0.9;
+            vec3 litCol = uCloudLight + moonRim + duskRim;
+            vec3 cloudCol = mix(uCloudShadow, litCol, 0.28 + 0.72 * cloudTopLit);
+
+            sky = mix(sky, cloudCol, cloudMask * 0.74);
+
+            // Crisp twinkling stars in clear night sky (fade naturally near horizon & behind clouds)
+            if (y > 0.05 && uStarOpacity > 0.01) {
+              vec2 starCoord = (dir.xz / (y + 0.52)) * 175.0;
+              vec2 starGrid = floor(starCoord);
+              float starRand = hash21(starGrid);
+              if (starRand > 0.989) {
+                vec2 cellUv = fract(starCoord) - 0.5;
+                float d = length(cellUv);
+                float twinkle = 0.62 + 0.38 * sin(uTime * (1.4 + fract(starRand * 73.1) * 2.8) + starRand * 100.0);
+                float starElev = smoothstep(0.05, 0.22, y);
+                float star = smoothstep(0.24, 0.02, d) * twinkle * starElev * (1.0 - cloudMask * 0.92) * uStarOpacity;
+                sky += vec3(0.82, 0.90, 1.0) * star * 1.15;
+              }
+            }
+          }
+
+          // Smooth horizon mist seal right at y=0 so distant terrain melts invisibly into sky
+          float horizonSeal = exp(-abs(y) * 14.0) * 0.35;
+          sky = mix(sky, uHorizonColor, horizonSeal);
+
+          gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    })
+  );
+  const skyDome = new THREE.Mesh(track(new THREE.SphereGeometry(520, 48, 32)), skyMat);
+  skyDome.frustumCulled = false;
+  skyDome.renderOrder = -1000;
+  root.add(skyDome);
+
+  const setMatchTime = (timeStr: string) => {
+    targetSkyPreset = getSkyPresetForTime(timeStr);
+  };
+
+  const updateSky = (cameraPos: THREE.Vector3, elapsedSec: number, dt: number) => {
+    skyDome.position.copy(cameraPos);
+    skyUniforms.uTime.value = elapsedSec;
+    // Lower horizon gently when elevated in overview so night sky, clouds & stars frame the stadium cleanly
+    const targetShift = -THREE.MathUtils.clamp((cameraPos.y - 24) / 310, 0, 0.27);
+    skyUniforms.uHorizonShift.value = targetShift;
+
+    const k = dt > 0 ? 1 - Math.exp(-3.2 * dt) : 1;
+    skyHorizonColor.lerp(targetSkyPreset.horizonColor, k);
+    skyUniforms.uMidSkyColor.value.lerp(targetSkyPreset.midSkyColor, k);
+    skyUniforms.uZenithColor.value.lerp(targetSkyPreset.zenithColor, k);
+    skyUniforms.uCloudShadow.value.lerp(targetSkyPreset.cloudShadow, k);
+    skyUniforms.uCloudLight.value.lerp(targetSkyPreset.cloudLight, k);
+    skyUniforms.uSunsetColor.value.lerp(targetSkyPreset.sunsetColor, k);
+    skyUniforms.uSunsetStrength.value += (targetSkyPreset.sunsetStrength - skyUniforms.uSunsetStrength.value) * k;
+    skyUniforms.uStarOpacity.value += (targetSkyPreset.starOpacity - skyUniforms.uStarOpacity.value) * k;
+    skyUniforms.uMoonOpacity.value += (targetSkyPreset.moonOpacity - skyUniforms.uMoonOpacity.value) * k;
+  };
 
   // =========================================================
   // 1. BARCELONA LES CORTS PLAZA, RING BOULEVARD & CITYSCAPE
@@ -260,13 +512,47 @@ export function buildArena(
   const groundMat = track(
     new THREE.MeshStandardMaterial({
       map: groundTex,
-      roughness: 0.94,
-      metalness: 0.04,
+      alphaMap: groundAlphaTex,
+      transparent: true,
+      depthWrite: true,
+      fog: false,
+      roughness: 0.96,
+      metalness: 0.02,
     })
   );
-  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(320, 72)), groundMat);
+  // Blend outer ground terrain seamlessly into the exact linear sky horizon color before tone mapping
+  groundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uHorizonColor = skyUniforms.uHorizonColor;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vGroundWorldPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vGroundWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uHorizonColor;
+        varying vec3 vGroundWorldPos;`
+      )
+      .replace(
+        '#include <tonemapping_fragment>',
+        `float groundRadialDist = length(vGroundWorldPos.xz);
+        float groundSkyMerge = smoothstep(148.0, 295.0, groundRadialDist);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonColor, groundSkyMerge);
+        #include <tonemapping_fragment>`
+      );
+  };
+  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(380, 72)), groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
   groundMesh.position.y = -0.35;
+  groundMesh.renderOrder = -500;
   groundMesh.receiveShadow = !isSoftwareGl;
   root.add(groundMesh);
 
@@ -2221,7 +2507,10 @@ export function buildArena(
     sectionOverlays,
     sectionHighlightBorders,
     ledTextures: [ledTexClub, ledTexUpper],
+    skyHorizonColor,
     updateLivingDetails: updateAllLiving,
+    updateSky,
+    setMatchTime,
     setRoofOpen,
     rebuildActiveSectionSeats,
     updateActiveSeatColors,

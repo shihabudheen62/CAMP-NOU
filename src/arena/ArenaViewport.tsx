@@ -529,11 +529,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         interactiveSeats = arena.rebuildActiveSectionSeats(
           secId,
           heldSeatIdsRef.current,
-          hoveredSeatId
+          hoveredSeatId,
+          mode === 'seat' ? activeSeatIdRef.current : null
         );
         interactiveHitMeshes = interactiveSeats.map((s) => s.hitMesh);
       } else {
-        interactiveSeats = arena.rebuildActiveSectionSeats(null, heldSeatIdsRef.current, null);
+        interactiveSeats = arena.rebuildActiveSectionSeats(null, heldSeatIdsRef.current, null, null);
         interactiveHitMeshes = [];
       }
       arena.updateSectionVisuals(hoveredSectionId, secId, mode === 'overview');
@@ -542,7 +543,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     transitionTriggerRef.current = applyModeTransition;
     rebuildSeatsTriggerRef.current = rebuildSeats;
     updateColorsTriggerRef.current = () => {
-      arena.updateActiveSeatColors(heldSeatIdsRef.current, hoveredSeatId);
+      const mode = viewModeRef.current;
+      if ((mode === 'section' || mode === 'seat') && activeSectionIdRef.current) {
+        rebuildSeats();
+      } else {
+        arena.updateActiveSeatColors(heldSeatIdsRef.current, hoveredSeatId);
+      }
     };
     updateRoofTriggerRef.current = (open: boolean) => {
       arena.setRoofOpen(open);

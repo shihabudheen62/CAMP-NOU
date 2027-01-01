@@ -12,6 +12,7 @@ import {
   sampleRoundedRect,
 } from './arenaData';
 import {
+  FanKitVariant,
   PERIMETER_AD_SLIDE_COUNT,
   createBarcelonaGroundTexture,
   createBlaugranaRimTexture,
@@ -24,6 +25,8 @@ import {
   createDayRoofInnerTexture,
   createDayTowerWindowTexture,
   createFacadeTexture,
+  createFanJerseyTexture,
+  createFanScarfTexture,
   createGoalNetTexture,
   createGroundAlphaTexture,
   createLedRibbonTexture,
@@ -74,7 +77,8 @@ export interface BuiltArena {
   rebuildActiveSectionSeats: (
     sectionId: string | null,
     heldSeatIds: Set<string>,
-    hoveredSeatId: string | null
+    hoveredSeatId: string | null,
+    activeSeatId?: string | null
   ) => InteractiveSeatMesh[];
   updateActiveSeatColors: (
     heldSeatIds: Set<string>,
@@ -2044,12 +2048,14 @@ export function buildArena(
   };
 
   let updateRoofAnim: (dt: number) => void = () => {};
+  let updateCheeringCrowd: (elapsedSec: number) => void = () => {};
 
   const updateAllLiving = (elapsedSec: number, dt: number) => {
     updateLivingDetails(elapsedSec, dt);
     updateFireworks(elapsedSec, dt);
     updatePerimeterAds(elapsedSec, dt);
     updateRoofAnim(dt);
+    updateCheeringCrowd(elapsedSec);
   };
   updateFireworks(0, 0.016);
   updatePerimeterAds(0, 0);
@@ -3692,11 +3698,14 @@ export function buildArena(
   const detailHitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
 
   // =========================================================
-  // 7B. STYLIZED SEATED SPECTATORS FOR TAKEN / BOOKED SEATS
+  // 7B. ANIMATED CHEERING BARÇA & REAL MADRID FANS (SECTION / SEAT VIEW ONLY)
   // =========================================================
-  // Shared low-poly spectator geometries (reused across every taken seat for crisp 60fps performance)
-  const specTorsoGeo = track(new THREE.CylinderGeometry(0.185, 0.145, 0.42, 8));
+  // Shared low-poly articulated fan geometries (reused across every occupied/booked seat for crisp 60fps performance)
+  const specTorsoGeo = track(new THREE.CylinderGeometry(0.185, 0.145, 0.42, 10));
   specTorsoGeo.scale(1.18, 1.0, 0.82);
+  // Rotate PI around Y so canvas center x=w/2 faces +Z (pitch front chest) & x=0/w wraps cleanly on back
+  specTorsoGeo.rotateY(Math.PI);
+
   const specHeadGeo = track(new THREE.SphereGeometry(0.122, 10, 8));
   const specHairGeo = track(
     new THREE.SphereGeometry(0.128, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56)
@@ -3704,32 +3713,24 @@ export function buildArena(
   const specCapBrimGeo = track(new THREE.BoxGeometry(0.18, 0.028, 0.13));
   const specThighGeo = track(new THREE.BoxGeometry(0.115, 0.11, 0.34));
   const specCalfGeo = track(new THREE.BoxGeometry(0.098, 0.28, 0.1));
-  const specArmGeo = track(new THREE.CylinderGeometry(0.048, 0.042, 0.3, 6));
-  const specScarfGeo = track(new THREE.TorusGeometry(0.125, 0.032, 6, 12));
-  specScarfGeo.rotateX(Math.PI / 2);
+  // Arm parts extend upward (+Y) from shoulder pivot (0, 0, 0) for natural raised cheering motions
+  const specSleeveGeo = track(new THREE.CylinderGeometry(0.052, 0.058, 0.16, 6));
+  specSleeveGeo.translate(0, 0.08, 0);
+  const specForearmGeo = track(new THREE.CylinderGeometry(0.041, 0.046, 0.19, 6));
+  specForearmGeo.translate(0, 0.25, 0);
+  const specFistGeo = track(new THREE.SphereGeometry(0.048, 7, 6));
+  specFistGeo.translate(0, 0.36, 0);
+  const specNeckScarfGeo = track(new THREE.TorusGeometry(0.125, 0.032, 6, 12));
+  specNeckScarfGeo.rotateX(Math.PI / 2);
+  const specHeldScarfGeo = track(new THREE.BoxGeometry(0.64, 0.115, 0.024));
 
-  // Distinct yet muted/natural crowd wardrobe palette — ZERO clash with bright emerald open seats or gold booked seats!
-  const specShirtPalette = [
-    0x274060, // Deep Slate Blue
-    0x5c2437, // Muted Burgundy
-    0x3b4859, // Denim Steel
-    0x4f3b5b, // Dusty Plum
-    0x2f4f52, // Muted Dark Teal
-    0x6e3b32, // Warm Terracotta
-    0x4a433d, // Espresso Brown
-    0x363a42, // Charcoal Hoodie
-    0x5e4959, // Heather Mauve
-    0x314e6b, // Faded Navy Jacket
-    0x6b4f3a, // Suede Tan Jacket
-    0x4b535e, // Cool Slate Grey
-  ];
-  const specPantsPalette = [0x171d29, 0x222938, 0x2a2523, 0x12151a, 0x333a45, 0x3e342c];
-  const specSkinPalette = [0xe8c0a2, 0xd4a480, 0xb87f5a, 0x8f5d3c, 0x663e26, 0xdcc0a8];
-  const specHairPalette = [0x181311, 0x332015, 0x5c3a22, 0x8f6b3a, 0x692618, 0x767e87];
-  const specScarfPalette = [0x7a1e34, 0x234475, 0x4b5563, 0x8c6d46];
+  const specPantsPalette = [0x171d29, 0x202a3c, 0x2a2523, 0x12151a, 0x2e3748, 0x1b263b];
+  const specSkinPalette = [0xefc5a6, 0xd8a682, 0xb87f5a, 0x8f5d3c, 0x663e26, 0xe2c1a4];
+  const specHairPalette = [0x181311, 0x332015, 0x5c3a22, 0x9c763e, 0x6b2a19, 0x241d1a];
+  const specCapPalette = [0x004d98, 0xa50044, 0xf2f5fa, 0x121d3b, 0xf2b705];
 
   const specMatCache = new Map<number, THREE.MeshStandardMaterial>();
-  const getSpecMat = (hex: number, roughness = 0.92) => {
+  const getSpecMat = (hex: number, roughness = 0.86) => {
     const key = hex * 10 + Math.round(roughness * 10);
     let mat = specMatCache.get(key);
     if (!mat) {
@@ -3737,16 +3738,79 @@ export function buildArena(
         new THREE.MeshStandardMaterial({
           color: hex,
           roughness,
-          metalness: 0.02,
-          transparent: true,
-          opacity: 0.36,
-          depthWrite: false,
+          metalness: 0.04,
         })
       );
       specMatCache.set(key, mat);
     }
     return mat;
   };
+
+  // Lazy-created authentic Barça & Real Madrid jersey + overhead scarf materials (0ms cost during aerial overview!)
+  let fanKitMaterials: Record<FanKitVariant, { torso: THREE.MeshStandardMaterial; sleeveHex: number; club: 'barca' | 'madrid' }> | null = null;
+  let fanScarfMaterials: Record<'barca' | 'madrid', THREE.MeshStandardMaterial> | null = null;
+
+  const ensureFanKitMaterials = () => {
+    if (fanKitMaterials && fanScarfMaterials) return;
+    const makeKit = (variant: FanKitVariant, sleeveHex: number, club: 'barca' | 'madrid') => {
+      const tex = track(createFanJerseyTexture(variant));
+      const torso = track(
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.78,
+          metalness: 0.04,
+        })
+      );
+      return { torso, sleeveHex, club };
+    };
+
+    fanKitMaterials = {
+      barca_home: makeKit('barca_home', 0x004d98, 'barca'),
+      barca_senyera: makeKit('barca_senyera', 0xf3c11d, 'barca'),
+      barca_away: makeKit('barca_away', 0x0d1a38, 'barca'),
+      madrid_home: makeKit('madrid_home', 0xf2f5fa, 'madrid'),
+      madrid_away: makeKit('madrid_away', 0x252a63, 'madrid'),
+    };
+
+    const barcaScarfTex = track(createFanScarfTexture('barca'));
+    const madridScarfTex = track(createFanScarfTexture('madrid'));
+    fanScarfMaterials = {
+      barca: track(
+        new THREE.MeshStandardMaterial({
+          map: barcaScarfTex,
+          roughness: 0.85,
+          metalness: 0.02,
+        })
+      ),
+      madrid: track(
+        new THREE.MeshStandardMaterial({
+          map: madridScarfTex,
+          roughness: 0.85,
+          metalness: 0.02,
+        })
+      ),
+    };
+  };
+
+  type CheerStyle = 'pumpBoth' | 'scarfWave' | 'clapCheer' | 'fistPump';
+
+  interface CheeringFanAnim {
+    upper: THREE.Group;
+    leftArm: THREE.Group;
+    rightArm: THREE.Group;
+    headGroup: THREE.Group;
+    heldScarf: THREE.Mesh | null;
+    style: CheerStyle;
+    phase: number;
+    speed: number;
+    energy: number;
+    baseLeanX: number;
+    baseHeadYaw: number;
+    dominantSide: number;
+    waveOffset: number;
+  }
+
+  let activeCheeringFans: CheeringFanAnim[] = [];
 
   function hashSeed(text: string): number {
     let h = 2166136261;
@@ -3757,30 +3821,71 @@ export function buildArena(
     return h >>> 0;
   }
 
-  function createSeatedSpectator(seatId: string): THREE.Group {
+  function createCheeringSpectator(
+    seatId: string,
+    isUserBooked: boolean,
+    rowIdx: number,
+    seatIdx: number
+  ): { group: THREE.Group; anim: CheeringFanAnim } {
+    ensureFanKitMaterials();
     const h = hashSeed(seatId);
     const pick = <T,>(arr: T[], shift: number): T => arr[((h >>> shift) + h) % arr.length];
 
-    const shirtHex = pick(specShirtPalette, 0);
-    const pantsHex = pick(specPantsPalette, 4);
+    // Club kit selection: User's booked seats always rep iconic FC Barcelona Blaugrana Home!
+    // Taken seats feature vibrant El Clásico mix (~76% Barça Blaugrana/Senyera/Navy + ~24% Real Madrid White/Away)
+    let kitVariant: FanKitVariant = 'barca_home';
+    if (!isUserBooked) {
+      const kitRoll = (h >>> 2) % 100;
+      if (kitRoll < 52) {
+        kitVariant = 'barca_home';
+      } else if (kitRoll < 66) {
+        kitVariant = 'barca_senyera';
+      } else if (kitRoll < 76) {
+        kitVariant = 'barca_away';
+      } else if (kitRoll < 95) {
+        kitVariant = 'madrid_home';
+      } else {
+        kitVariant = 'madrid_away';
+      }
+    }
+
+    const kit = fanKitMaterials![kitVariant];
+    const isMadrid = kit.club === 'madrid';
+    const pantsHex = isMadrid && ((h >>> 7) % 100) < 42 ? 0xe8edf5 : pick(specPantsPalette, 4);
     const skinHex = pick(specSkinPalette, 8);
     const hairHex = pick(specHairPalette, 12);
-    const hasCap = ((h >>> 16) % 100) < 26;
-    const hasScarf = ((h >>> 20) % 100) < 34;
+    const hasCap = ((h >>> 16) % 100) < 22;
+    const hasNeckScarf = ((h >>> 20) % 100) < 28;
+
+    // Pick lively cheering animation style
+    const styleRoll = (h >>> 11) % 100;
+    let style: CheerStyle = 'pumpBoth';
+    if (isUserBooked) {
+      style = styleRoll < 55 ? 'scarfWave' : 'pumpBoth';
+    } else if (styleRoll < 44) {
+      style = 'pumpBoth';
+    } else if (styleRoll < 66) {
+      style = 'scarfWave';
+    } else if (styleRoll < 86) {
+      style = 'clapCheer';
+    } else {
+      style = 'fistPump';
+    }
 
     const person = new THREE.Group();
-    person.scale.setScalar(0.84);
-    person.position.set(0, 0.02, -0.05);
-    const heightScale = 0.92 + ((h >>> 22) % 17) / 100; // natural height variation
-    const widthScale = 0.94 + ((h >>> 26) % 14) / 100;
-    const leanX = -0.05 + (((h >>> 3) % 12) / 100); // natural relaxed tilt
+    person.scale.setScalar(0.88);
+    person.position.set(0, 0.02, -0.04);
+    const heightScale = 0.93 + ((h >>> 22) % 15) / 100;
+    const widthScale = 0.94 + ((h >>> 26) % 13) / 100;
+    const baseLeanX = 0.06 + (((h >>> 3) % 10) / 100); // enthusiastic forward lean toward pitch
 
-    const torsoMat = getSpecMat(shirtHex, 0.92);
-    const pantsMat = getSpecMat(pantsHex, 0.94);
-    const skinMat = getSpecMat(skinHex, 0.9);
-    const hairMat = getSpecMat(hairHex, 0.94);
+    const torsoMat = kit.torso;
+    const sleeveMat = getSpecMat(kit.sleeveHex, 0.8);
+    const pantsMat = getSpecMat(pantsHex, 0.9);
+    const skinMat = getSpecMat(skinHex, 0.86);
+    const hairMat = getSpecMat(hairHex, 0.92);
 
-    // Seated thighs resting on the cushion & calves down toward riser step
+    // Seated thighs & calves
     for (const side of [-1, 1]) {
       const thigh = new THREE.Mesh(specThighGeo, pantsMat);
       thigh.position.set(side * 0.1, 0.37, 0.1);
@@ -3791,44 +3896,61 @@ export function buildArena(
       person.add(calf);
     }
 
-    // Upper body assembly (slight natural lean & scale)
+    // Animated upper body assembly
     const upper = new THREE.Group();
-    upper.position.set(0, 0.4, -0.04);
-    upper.rotation.x = leanX;
+    upper.position.set(0, 0.4, -0.03);
+    upper.rotation.x = baseLeanX;
     upper.scale.set(widthScale, heightScale, 1);
 
     const torso = new THREE.Mesh(specTorsoGeo, torsoMat);
     torso.position.set(0, 0.22, 0);
     upper.add(torso);
 
-    // Relaxed arms along torso sides
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(specArmGeo, torsoMat);
-      arm.position.set(side * 0.225, 0.19, 0.04);
-      arm.rotation.z = side * 0.14;
-      arm.rotation.x = -0.35;
-      upper.add(arm);
+    // Articulated cheering left & right arms (shoulder pivot -> jersey sleeve -> skin forearm -> fist)
+    const buildArm = (side: -1 | 1) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.215, 0.36, 0.01);
+      const sleeve = new THREE.Mesh(specSleeveGeo, sleeveMat);
+      const forearm = new THREE.Mesh(specForearmGeo, skinMat);
+      const fist = new THREE.Mesh(specFistGeo, skinMat);
+      pivot.add(sleeve, forearm, fist);
+      upper.add(pivot);
+      return pivot;
+    };
+    const leftArm = buildArm(-1);
+    const rightArm = buildArm(1);
+
+    // Optional overhead raised club scarf (BARÇA / MADRID) held high by cheering fans
+    let heldScarf: THREE.Mesh | null = null;
+    if (style === 'scarfWave') {
+      heldScarf = new THREE.Mesh(specHeldScarfGeo, fanScarfMaterials![kit.club]);
+      heldScarf.position.set(0, 0.72, 0.08);
+      upper.add(heldScarf);
     }
 
     // Optional matchday scarf wrapped around collar
-    if (hasScarf) {
-      const scarfMat = getSpecMat(pick(specScarfPalette, 18), 0.72);
-      const scarf = new THREE.Mesh(specScarfGeo, scarfMat);
+    if (hasNeckScarf && !heldScarf) {
+      const collarHex = isMadrid ? 0xf2f5fa : ((h >>> 5) % 2 === 0 ? 0xa50044 : 0x004d98);
+      const scarf = new THREE.Mesh(specNeckScarfGeo, getSpecMat(collarHex, 0.75));
       scarf.position.set(0, 0.41, 0.01);
       upper.add(scarf);
     }
 
-    // Head with subtle left/right gaze toward pitch action
+    // Head looking toward pitch action
     const headGroup = new THREE.Group();
+    const baseHeadYaw = (((h >>> 6) % 100) / 100 - 0.5) * 0.38;
     headGroup.position.set(0, 0.54, 0.02);
-    headGroup.rotation.y = (((h >>> 6) % 100) / 100 - 0.5) * 0.52;
-    headGroup.rotation.x = 0.06;
+    headGroup.rotation.y = baseHeadYaw;
+    headGroup.rotation.x = 0.04;
 
     const head = new THREE.Mesh(specHeadGeo, skinMat);
     headGroup.add(head);
 
     if (hasCap) {
-      const capMat = getSpecMat(pick(specShirtPalette, 14), 0.65);
+      const capHex = isMadrid
+        ? ((h >>> 14) % 2 === 0 ? 0xf2f5fa : 0x121d3b)
+        : pick(specCapPalette, 14);
+      const capMat = getSpecMat(capHex, 0.72);
       const cap = new THREE.Mesh(specHairGeo, capMat);
       cap.position.y = 0.018;
       cap.rotation.x = -0.14;
@@ -3848,8 +3970,452 @@ export function buildArena(
     upper.add(headGroup);
     person.add(upper);
 
-    return person;
+    const anim: CheeringFanAnim = {
+      upper,
+      leftArm,
+      rightArm,
+      headGroup,
+      heldScarf,
+      style,
+      phase: ((h >>> 9) % 628) / 100,
+      speed: 3.6 + ((h >>> 15) % 24) / 10, // 3.6 to 5.9 rad/s natural cheer tempo
+      energy: 0.78 + ((h >>> 19) % 35) / 100,
+      baseLeanX,
+      baseHeadYaw,
+      dominantSide: (h & 1) === 0 ? 1 : -1,
+      waveOffset: rowIdx * 0.42 + seatIdx * 0.14,
+    };
+
+    return { group: person, anim };
   }
+
+  // =========================================================
+  // 7C. STADIUM-WIDE GPU-ANIMATED CHEERING CROWD (ALL OTHER SECTIONS)
+  // =========================================================
+  // Lazy-built on first section/seat zoom; hidden in aerial overview so overview stays crisp & instant.
+  const crowdTimeUniform = { value: 0 };
+  let stadiumCrowdGroup: THREE.Group | null = null;
+
+  interface StadiumCrowdSeatRec {
+    seatId: string;
+    sectionId: string;
+    status: 'available' | 'taken';
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    sx: number;
+    sy: number;
+    bucket: 'barca' | 'senyera' | 'madrid';
+    bucketIdx: number;
+    headIdx: number;
+    armsIdx: number;
+    scarfClub: 'barca' | 'madrid' | null;
+    scarfIdx: number;
+    visible: boolean;
+  }
+
+  let stadiumCrowdRecs: StadiumCrowdSeatRec[] = [];
+  let crowdBarcaInst: THREE.InstancedMesh | null = null;
+  let crowdSenyeraInst: THREE.InstancedMesh | null = null;
+  let crowdMadridInst: THREE.InstancedMesh | null = null;
+  let crowdHeadInst: THREE.InstancedMesh | null = null;
+  let crowdArmsInst: THREE.InstancedMesh | null = null;
+  let crowdBarcaScarfInst: THREE.InstancedMesh | null = null;
+  let crowdMadridScarfInst: THREE.InstancedMesh | null = null;
+
+  const mergeCrowdGeometries = (geos: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+    const parts = geos.map((g) => (g.index ? g.toNonIndexed() : g));
+    let totalVerts = 0;
+    for (const g of parts) totalVerts += g.attributes.position.count;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const uv = new Float32Array(totalVerts * 2);
+    let offset = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const g = parts[i];
+      const p = g.attributes.position;
+      const n = g.attributes.normal;
+      const u = g.attributes.uv;
+      pos.set(p.array as Float32Array, offset * 3);
+      if (n) norm.set(n.array as Float32Array, offset * 3);
+      if (u) uv.set(u.array as Float32Array, offset * 2);
+      offset += p.count;
+      if (g !== geos[i]) g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return merged;
+  };
+
+  const applyCrowdCheerShader = (mat: THREE.MeshStandardMaterial, suffix: string) => {
+    mat.customProgramCacheKey = () => `campNouCrowdCheerV1_${suffix}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCrowdTime = crowdTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute float aPhase;
+          uniform float uCrowdTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          {
+            float ct = uCrowdTime * 4.4 + aPhase;
+            float roar = 0.72 + 0.38 * (0.5 + 0.5 * sin(uCrowdTime * 1.15 - aPhase * 0.38));
+            float bounce = abs(sin(ct)) * 0.11 * roar;
+            float upperMask = smoothstep(0.32, 0.68, transformed.y);
+            float armMask = smoothstep(0.84, 1.12, transformed.y);
+            transformed.y += bounce * upperMask;
+            transformed.y += sin(ct * 1.25) * 0.075 * roar * armMask;
+            transformed.x += sin(ct * 0.72) * 0.065 * roar * armMask;
+          }`
+        );
+    };
+  };
+
+  const ensureStadiumCrowdBuilt = () => {
+    if (stadiumCrowdGroup) return;
+    ensureFanKitMaterials();
+
+    stadiumCrowdGroup = new THREE.Group();
+    stadiumCrowdGroup.visible = false;
+    root.add(stadiumCrowdGroup);
+
+    // Base geometries authored in seat-local coordinates so all body parts bounce & pump in lockstep
+    const baseTorso = new THREE.CylinderGeometry(0.185, 0.145, 0.42, 8);
+    baseTorso.scale(1.18, 1.0, 0.82);
+    baseTorso.rotateY(Math.PI);
+    baseTorso.translate(0, 0.58, -0.04);
+
+    const baseHead = new THREE.SphereGeometry(0.126, 7, 6);
+    baseHead.translate(0, 0.90, -0.02);
+
+    const leftArmTmp = new THREE.CylinderGeometry(0.044, 0.056, 0.36, 5);
+    leftArmTmp.translate(0, 0.18, 0);
+    leftArmTmp.rotateZ(0.34);
+    leftArmTmp.rotateX(0.24);
+    leftArmTmp.translate(-0.21, 0.72, -0.02);
+
+    const rightArmTmp = new THREE.CylinderGeometry(0.044, 0.056, 0.36, 5);
+    rightArmTmp.translate(0, 0.18, 0);
+    rightArmTmp.rotateZ(-0.34);
+    rightArmTmp.rotateX(0.24);
+    rightArmTmp.translate(0.21, 0.72, -0.02);
+
+    const baseArms = mergeCrowdGeometries([leftArmTmp, rightArmTmp]);
+    leftArmTmp.dispose();
+    rightArmTmp.dispose();
+
+    const baseScarf = new THREE.BoxGeometry(0.64, 0.115, 0.024);
+    baseScarf.translate(0, 1.11, 0.05);
+
+    // Classify every seat across all sections into Barça / Senyera / Madrid instanced buckets
+    const barcaPhases: number[] = [];
+    const senyeraPhases: number[] = [];
+    const madridPhases: number[] = [];
+    const headPhases: number[] = [];
+    const headColors: number[] = [];
+    const armsPhases: number[] = [];
+    const armsColors: number[] = [];
+    const barcaScarfPhases: number[] = [];
+    const madridScarfPhases: number[] = [];
+
+    const recs: StadiumCrowdSeatRec[] = [];
+
+    for (const sec of ARENA_SECTIONS) {
+      for (const st of sec.seats) {
+        const wp = getSeatWorldPosition(sec, st.row, st.seat);
+        const h = hashSeed(st.id);
+        const phase = ((h >>> 9) % 628) / 100 + st.row * 0.36 + st.seat * 0.12;
+        const sy = 0.86 + ((h >>> 22) % 14) / 100;
+        const sx = 0.86 + ((h >>> 26) % 12) / 100;
+
+        // Available seats go into the Barça Home bucket (hidden until user books them!)
+        let bucket: 'barca' | 'senyera' | 'madrid' = 'barca';
+        if (st.status === 'taken') {
+          const kitRoll = (h >>> 2) % 100;
+          if (kitRoll < 60) bucket = 'barca';
+          else if (kitRoll < 75) bucket = 'senyera';
+          else bucket = 'madrid';
+        }
+
+        let bucketIdx = 0;
+        if (bucket === 'barca') {
+          bucketIdx = barcaPhases.length;
+          barcaPhases.push(phase);
+        } else if (bucket === 'senyera') {
+          bucketIdx = senyeraPhases.length;
+          senyeraPhases.push(phase);
+        } else {
+          bucketIdx = madridPhases.length;
+          madridPhases.push(phase);
+        }
+
+        const headIdx = headPhases.length;
+        headPhases.push(phase);
+        const skinHex = specSkinPalette[((h >>> 8) + h) % specSkinPalette.length];
+        headColors.push(skinHex);
+
+        const armsIdx = armsPhases.length;
+        armsPhases.push(phase);
+        const armHex =
+          bucket === 'madrid'
+            ? 0xf2f5fa
+            : bucket === 'senyera'
+            ? 0xf3c11d
+            : (h & 1) === 0
+            ? 0x004d98
+            : 0xa50044;
+        armsColors.push(armHex);
+
+        // ~24% of fans hold an overhead waving Barça or Real Madrid club scarf
+        const hasScarf = st.status === 'available' ? (h & 1) === 0 : ((h >>> 11) % 100) < 24;
+        let scarfClub: 'barca' | 'madrid' | null = null;
+        let scarfIdx = -1;
+        if (hasScarf) {
+          scarfClub = bucket === 'madrid' ? 'madrid' : 'barca';
+          if (scarfClub === 'barca') {
+            scarfIdx = barcaScarfPhases.length;
+            barcaScarfPhases.push(phase);
+          } else {
+            scarfIdx = madridScarfPhases.length;
+            madridScarfPhases.push(phase);
+          }
+        }
+
+        recs.push({
+          seatId: st.id,
+          sectionId: sec.id,
+          status: st.status,
+          x: wp.x,
+          y: wp.y,
+          z: wp.z,
+          yaw: wp.yawFacingRink,
+          sx,
+          sy,
+          bucket,
+          bucketIdx,
+          headIdx,
+          armsIdx,
+          scarfClub,
+          scarfIdx,
+          visible: false,
+        });
+      }
+    }
+
+    const buildInstancedLayer = (
+      geoBase: THREE.BufferGeometry,
+      mat: THREE.MeshStandardMaterial,
+      phases: number[],
+      colors?: number[]
+    ): THREE.InstancedMesh | null => {
+      if (phases.length === 0) return null;
+      const geo = track(geoBase.clone());
+      geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(phases), 1));
+      const mesh = new THREE.InstancedMesh(geo, mat, phases.length);
+      mesh.frustumCulled = false;
+
+      dummy.position.set(0, 0, 0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(0);
+      dummy.updateMatrix();
+      const tmpCol = new THREE.Color();
+      for (let i = 0; i < phases.length; i++) {
+        mesh.setMatrixAt(i, dummy.matrix);
+        if (colors) {
+          tmpCol.setHex(colors[i]);
+          mesh.setColorAt(i, tmpCol);
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      stadiumCrowdGroup!.add(mesh);
+      return mesh;
+    };
+
+    // Clone kit materials so the GPU cheering vertex shader applies cleanly to stadium-wide instanced fans
+    const barcaInstMat = track(fanKitMaterials!.barca_home.torso.clone());
+    applyCrowdCheerShader(barcaInstMat, 'barca');
+    const senyeraInstMat = track(fanKitMaterials!.barca_senyera.torso.clone());
+    applyCrowdCheerShader(senyeraInstMat, 'senyera');
+    const madridInstMat = track(fanKitMaterials!.madrid_home.torso.clone());
+    applyCrowdCheerShader(madridInstMat, 'madrid');
+
+    const headInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.03 }));
+    applyCrowdCheerShader(headInstMat, 'head');
+
+    const armsInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.04 }));
+    applyCrowdCheerShader(armsInstMat, 'arms');
+
+    const barcaScarfInstMat = track(fanScarfMaterials!.barca.clone());
+    applyCrowdCheerShader(barcaScarfInstMat, 'barcaScarf');
+    const madridScarfInstMat = track(fanScarfMaterials!.madrid.clone());
+    applyCrowdCheerShader(madridScarfInstMat, 'madridScarf');
+
+    crowdBarcaInst = buildInstancedLayer(baseTorso, barcaInstMat, barcaPhases);
+    crowdSenyeraInst = buildInstancedLayer(baseTorso, senyeraInstMat, senyeraPhases);
+    crowdMadridInst = buildInstancedLayer(baseTorso, madridInstMat, madridPhases);
+    crowdHeadInst = buildInstancedLayer(baseHead, headInstMat, headPhases, headColors);
+    crowdArmsInst = buildInstancedLayer(baseArms, armsInstMat, armsPhases, armsColors);
+    crowdBarcaScarfInst = buildInstancedLayer(baseScarf, barcaScarfInstMat, barcaScarfPhases);
+    crowdMadridScarfInst = buildInstancedLayer(baseScarf, madridScarfInstMat, madridScarfPhases);
+
+    baseTorso.dispose();
+    baseHead.dispose();
+    baseArms.dispose();
+    baseScarf.dispose();
+
+    stadiumCrowdRecs = recs;
+  };
+
+  const syncStadiumCrowd = (activeSecId: string | null, heldSeatIds: Set<string>) => {
+    if (!activeSecId) {
+      if (stadiumCrowdGroup) stadiumCrowdGroup.visible = false;
+      return;
+    }
+
+    ensureStadiumCrowdBuilt();
+    stadiumCrowdGroup!.visible = true;
+
+    let barcaDirty = false;
+    let senyeraDirty = false;
+    let madridDirty = false;
+    let headDirty = false;
+    let armsDirty = false;
+    let barcaScarfDirty = false;
+    let madridScarfDirty = false;
+
+    for (let i = 0; i < stadiumCrowdRecs.length; i++) {
+      const rec = stadiumCrowdRecs[i];
+      const shouldShow =
+        rec.sectionId !== activeSecId &&
+        (rec.status === 'taken' || heldSeatIds.has(rec.seatId));
+      if (shouldShow === rec.visible) continue;
+      rec.visible = shouldShow;
+
+      if (shouldShow) {
+        dummy.position.set(rec.x, rec.y + 0.02, rec.z);
+        dummy.rotation.set(0, rec.yaw, 0, 'YXZ');
+        dummy.scale.set(rec.sx, rec.sy, 0.88);
+      } else {
+        dummy.position.set(0, 0, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(0);
+      }
+      dummy.updateMatrix();
+
+      if (rec.bucket === 'barca' && crowdBarcaInst) {
+        crowdBarcaInst.setMatrixAt(rec.bucketIdx, dummy.matrix);
+        barcaDirty = true;
+      } else if (rec.bucket === 'senyera' && crowdSenyeraInst) {
+        crowdSenyeraInst.setMatrixAt(rec.bucketIdx, dummy.matrix);
+        senyeraDirty = true;
+      } else if (rec.bucket === 'madrid' && crowdMadridInst) {
+        crowdMadridInst.setMatrixAt(rec.bucketIdx, dummy.matrix);
+        madridDirty = true;
+      }
+
+      if (crowdHeadInst) {
+        crowdHeadInst.setMatrixAt(rec.headIdx, dummy.matrix);
+        headDirty = true;
+      }
+      if (crowdArmsInst) {
+        crowdArmsInst.setMatrixAt(rec.armsIdx, dummy.matrix);
+        armsDirty = true;
+      }
+      if (rec.scarfClub === 'barca' && crowdBarcaScarfInst && rec.scarfIdx >= 0) {
+        crowdBarcaScarfInst.setMatrixAt(rec.scarfIdx, dummy.matrix);
+        barcaScarfDirty = true;
+      } else if (rec.scarfClub === 'madrid' && crowdMadridScarfInst && rec.scarfIdx >= 0) {
+        crowdMadridScarfInst.setMatrixAt(rec.scarfIdx, dummy.matrix);
+        madridScarfDirty = true;
+      }
+    }
+
+    if (barcaDirty && crowdBarcaInst) crowdBarcaInst.instanceMatrix.needsUpdate = true;
+    if (senyeraDirty && crowdSenyeraInst) crowdSenyeraInst.instanceMatrix.needsUpdate = true;
+    if (madridDirty && crowdMadridInst) crowdMadridInst.instanceMatrix.needsUpdate = true;
+    if (headDirty && crowdHeadInst) crowdHeadInst.instanceMatrix.needsUpdate = true;
+    if (armsDirty && crowdArmsInst) crowdArmsInst.instanceMatrix.needsUpdate = true;
+    if (barcaScarfDirty && crowdBarcaScarfInst) crowdBarcaScarfInst.instanceMatrix.needsUpdate = true;
+    if (madridScarfDirty && crowdMadridScarfInst) crowdMadridScarfInst.instanceMatrix.needsUpdate = true;
+  };
+
+  // Per-frame cheering crowd animation (only runs when user is zoomed into a section or seat!)
+  updateCheeringCrowd = (elapsedSec: number) => {
+    if (stadiumCrowdGroup && stadiumCrowdGroup.visible) {
+      crowdTimeUniform.value = elapsedSec;
+    }
+
+    const count = activeCheeringFans.length;
+    if (count === 0) return;
+
+    for (let i = 0; i < count; i++) {
+      const f = activeCheeringFans[i];
+      // Periodic stadium roar surge sweeping naturally across rows
+      const roarSurge = 0.76 + 0.36 * (0.5 + 0.5 * Math.sin(elapsedSec * 1.15 - f.waveOffset));
+      const t = elapsedSec * f.speed + f.phase;
+      const bounce = Math.abs(Math.sin(t)) * f.energy * roarSurge;
+      const sway = Math.sin(t * 0.55) * f.energy;
+
+      // Excited bounce & subtle forward chant lean
+      f.upper.position.y = 0.4 + bounce * 0.095;
+      f.upper.rotation.x = f.baseLeanX + bounce * 0.11;
+      f.upper.rotation.z = sway * 0.06;
+
+      // Expressive head nod with chant rhythm
+      f.headGroup.rotation.x = 0.03 - bounce * 0.12;
+      f.headGroup.rotation.y = f.baseHeadYaw + sway * 0.1;
+
+      if (f.style === 'pumpBoth') {
+        // Both arms raised high in celebratory V pumping up and down
+        const pump = 0.5 + 0.5 * Math.sin(t * 1.15);
+        f.leftArm.rotation.x = 0.24 + pump * 0.36;
+        f.rightArm.rotation.x = 0.24 + pump * 0.36;
+        f.leftArm.rotation.z = 0.28 + pump * 0.18;
+        f.rightArm.rotation.z = -(0.28 + pump * 0.18);
+      } else if (f.style === 'scarfWave') {
+        // Holding Barça / Real Madrid matchday scarf high overhead & swaying side to side
+        const scarfSway = Math.sin(t * 0.78) * 0.22 * roarSurge;
+        f.leftArm.rotation.x = 0.26 + bounce * 0.12;
+        f.rightArm.rotation.x = 0.26 + bounce * 0.12;
+        f.leftArm.rotation.z = 0.18 + scarfSway * 0.45;
+        f.rightArm.rotation.z = -0.18 + scarfSway * 0.45;
+        if (f.heldScarf) {
+          f.heldScarf.position.y = 0.72 + bounce * 0.05;
+          f.heldScarf.position.x = -scarfSway * 0.14;
+          f.heldScarf.rotation.z = scarfSway * 0.85;
+        }
+      } else if (f.style === 'clapCheer') {
+        // Energetic rhythmic overhead / forward clapping
+        const clap = 0.5 + 0.5 * Math.sin(t * 1.85);
+        f.leftArm.rotation.x = 1.02 + bounce * 0.16;
+        f.rightArm.rotation.x = 1.02 + bounce * 0.16;
+        f.leftArm.rotation.z = -0.34 + clap * 0.28;
+        f.rightArm.rotation.z = 0.34 - clap * 0.28;
+      } else {
+        // Single-arm fist pump skyward while opposite arm cheers at chest level
+        const pump = 0.5 + 0.5 * Math.sin(t * 1.25);
+        if (f.dominantSide > 0) {
+          f.rightArm.rotation.x = 0.18 + pump * 0.44;
+          f.rightArm.rotation.z = -(0.22 + pump * 0.14);
+          f.leftArm.rotation.x = 1.32 + bounce * 0.14;
+          f.leftArm.rotation.z = 0.12;
+        } else {
+          f.leftArm.rotation.x = 0.18 + pump * 0.44;
+          f.leftArm.rotation.z = 0.22 + pump * 0.14;
+          f.rightArm.rotation.x = 1.32 + bounce * 0.14;
+          f.rightArm.rotation.z = -0.12;
+        }
+      }
+    }
+  };
 
   let currentInteractiveSeats: InteractiveSeatMesh[] = [];
   let hiddenSectionId: string | null = null;
@@ -3892,6 +4458,7 @@ export function buildArena(
       activeSeatsGroup.remove(item.group);
     }
     currentInteractiveSeats = [];
+    activeCheeringFans = [];
     restoreHiddenInstancedSection();
   }
 
@@ -3943,9 +4510,11 @@ export function buildArena(
   function rebuildActiveSectionSeats(
     sectionId: string | null,
     heldSeatIds: Set<string>,
-    hoveredSeatId: string | null
+    hoveredSeatId: string | null,
+    activeSeatId: string | null = null
   ): InteractiveSeatMesh[] {
     clearActiveSectionSeats();
+    syncStadiumCrowd(sectionId, heldSeatIds);
     if (!sectionId) return [];
 
     const sec: ArenaSection | undefined = ARENA_SECTIONS.find((s) => s.id === sectionId);
@@ -4020,9 +4589,13 @@ export function buildArena(
         seatGroup.add(bolster);
       }
 
-      // Place a colorful seated fan on every already-taken seat (leaves user's own booked seat open & easy to spot!)
-      if (st.status === 'taken' && !heldSeatIds.has(st.id)) {
-        seatGroup.add(createSeatedSpectator(st.id));
+      // Spawn a lively cheering Barça or Real Madrid fan on every booked/taken seat
+      // (skipping only the exact seat the camera is sitting inside during Seat POV!)
+      const isUserBooked = heldSeatIds.has(st.id);
+      if ((st.status === 'taken' || isUserBooked) && st.id !== activeSeatId) {
+        const fan = createCheeringSpectator(st.id, isUserBooked, st.row, st.seat);
+        seatGroup.add(fan.group);
+        activeCheeringFans.push(fan.anim);
       }
 
       const hitMesh = new THREE.Mesh(detailHitGeo, detailHitMat);

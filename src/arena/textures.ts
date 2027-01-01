@@ -1868,3 +1868,261 @@ export function createDayTowerWindowTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export type FanKitVariant =
+  | 'barca_home'
+  | 'barca_senyera'
+  | 'barca_away'
+  | 'madrid_home'
+  | 'madrid_away';
+
+/**
+ * Generates crisp football supporter jersey textures (FC Barcelona Blaugrana / Senyera / Navy
+ * and Real Madrid Home White / Away Royal Navy) mapped cleanly onto spectator torso cylinders
+ * (with specTorsoGeo rotated PI around Y so canvas center x=w/2 faces the pitch front chest,
+ * and x=0/w wraps cleanly across the back).
+ */
+export function createFanJerseyTexture(variant: FanKitVariant): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const drawWrapped = (fn: (ox: number) => void) => {
+    fn(0);
+    fn(w);
+  };
+
+  if (variant === 'barca_home') {
+    // Classic FC Barcelona Blaugrana vertical blue & deep garnet stripes
+    const stripes = 8;
+    const sw = w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#004d98' : '#a50044';
+      ctx.fillRect(i * sw, 0, sw + 1, h);
+    }
+    // Subtle dark fabric vertical shading near waist
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0.0, 'rgba(255,255,255,0.08)');
+    shade.addColorStop(0.65, 'rgba(0,0,0,0.0)');
+    shade.addColorStop(1.0, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+
+    // Catalan gold collar trim
+    ctx.fillStyle = '#f2b705';
+    ctx.fillRect(0, 0, w, 10);
+    ctx.fillStyle = '#091838';
+    ctx.fillRect(0, 10, w, 4);
+
+    // Front chest (x = w/2): gold Spotify wave dot & miniature Barça shield crest
+    ctx.fillStyle = '#f2c41a';
+    ctx.beginPath();
+    ctx.arc(w * 0.5 + 18, 34, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a50044';
+    ctx.fillRect(w * 0.5 + 15, 31, 6, 6);
+    // Gold front sponsor wordmark bar
+    ctx.fillStyle = '#f5cb38';
+    ctx.fillRect(w * 0.5 - 24, 52, 48, 8);
+    ctx.fillStyle = 'rgba(245, 203, 56, 0.72)';
+    ctx.fillRect(w * 0.5 - 16, 64, 32, 4);
+
+    // Back (x = 0 / w): bold gold squad number & Catalan flag collar accent
+    drawWrapped((ox) => {
+      ctx.fillStyle = '#f4c41c';
+      ctx.fillRect(ox - 12, 12, 24, 7);
+      ctx.fillStyle = '#cc1936';
+      ctx.fillRect(ox - 8, 12, 4, 7);
+      ctx.fillRect(ox + 4, 12, 4, 7);
+      ctx.fillStyle = '#f7cf48';
+      ctx.font = '900 46px "Barlow Condensed", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('10', ox, 66);
+    });
+  } else if (variant === 'barca_senyera') {
+    // FC Barcelona Catalan Senyera gold & crimson striped kit
+    ctx.fillStyle = '#f3c11d';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c8102e';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(w * 0.36 + i * 18, 14, 9, h - 14);
+    }
+    drawWrapped((ox) => {
+      for (let i = -2; i <= 1; i++) {
+        ctx.fillStyle = '#c8102e';
+        ctx.fillRect(ox + i * 18 + 4, 14, 9, h - 14);
+      }
+      ctx.fillStyle = '#0c234d';
+      ctx.font = '900 42px "Barlow Condensed", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('19', ox, 66);
+    });
+    // Royal blue collar & hem trim
+    ctx.fillStyle = '#004d98';
+    ctx.fillRect(0, 0, w, 12);
+    ctx.fillRect(0, h - 8, w, 8);
+    // Front sponsor stripe
+    ctx.fillStyle = '#091838';
+    ctx.fillRect(w * 0.5 - 22, 52, 44, 8);
+  } else if (variant === 'barca_away') {
+    // FC Barcelona sleek midnight navy away kit with Blaugrana side panels & gold chest detail
+    ctx.fillStyle = '#0d1a38';
+    ctx.fillRect(0, 0, w, h);
+    // Side vertical Blaugrana panels (at u=0.25 & u=0.75)
+    ctx.fillStyle = '#a50044';
+    ctx.fillRect(w * 0.25 - 10, 0, 10, h);
+    ctx.fillStyle = '#0052a5';
+    ctx.fillRect(w * 0.25, 0, 10, h);
+    ctx.fillStyle = '#0052a5';
+    ctx.fillRect(w * 0.75 - 10, 0, 10, h);
+    ctx.fillStyle = '#a50044';
+    ctx.fillRect(w * 0.75, 0, 10, h);
+    // Gold collar & front emblem
+    ctx.fillStyle = '#f2b705';
+    ctx.fillRect(0, 0, w, 10);
+    ctx.fillRect(w * 0.5 - 22, 52, 44, 7);
+    ctx.beginPath();
+    ctx.arc(w * 0.5 + 18, 33, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    drawWrapped((ox) => {
+      ctx.fillStyle = '#f2c41a';
+      ctx.font = '900 44px "Barlow Condensed", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('8', ox, 66);
+    });
+  } else if (variant === 'madrid_home') {
+    // Iconic Real Madrid pure white home kit with royal navy & gold trim
+    ctx.fillStyle = '#f2f5fa';
+    ctx.fillRect(0, 0, w, h);
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0.0, 'rgba(255,255,255,0.2)');
+    shade.addColorStop(0.75, 'rgba(20,30,52,0.03)');
+    shade.addColorStop(1.0, 'rgba(20,30,52,0.16)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+
+    // Classic Real Madrid royal navy + gold collar & triple flank stripes
+    ctx.fillStyle = '#121d3b';
+    ctx.fillRect(0, 0, w, 9);
+    ctx.fillStyle = '#d4a11c';
+    ctx.fillRect(0, 9, w, 4);
+
+    // Side navy/gold piping at u=0.25 & u=0.75
+    for (const sx of [w * 0.25, w * 0.75]) {
+      ctx.fillStyle = '#162447';
+      ctx.fillRect(sx - 7, 13, 4, h - 13);
+      ctx.fillStyle = '#d4a11c';
+      ctx.fillRect(sx - 2, 13, 4, h - 13);
+      ctx.fillStyle = '#162447';
+      ctx.fillRect(sx + 3, 13, 4, h - 13);
+    }
+
+    // Front chest (x = w/2): royal golden crest & crisp dark navy chest sponsor mark
+    ctx.fillStyle = '#d9a51c';
+    ctx.beginPath();
+    ctx.arc(w * 0.5 + 18, 34, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1d3c85';
+    ctx.fillRect(w * 0.5 + 14, 32, 8, 3.5);
+    ctx.fillStyle = '#121d3b';
+    ctx.fillRect(w * 0.5 - 26, 52, 52, 7.5);
+    ctx.fillStyle = '#384666';
+    ctx.fillRect(w * 0.5 - 18, 63, 36, 4);
+
+    // Back (x = 0 / w): crisp dark navy squad number
+    drawWrapped((ox) => {
+      ctx.fillStyle = '#121d3b';
+      ctx.font = '900 46px "Barlow Condensed", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('7', ox, 66);
+    });
+  } else {
+    // Real Madrid away royal violet-navy kit with crisp white & gold accents
+    ctx.fillStyle = '#252a63';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#eef2f9';
+    ctx.fillRect(0, 0, w, 9);
+    ctx.fillStyle = '#e5b935';
+    ctx.fillRect(0, 9, w, 3.5);
+    for (const sx of [w * 0.25, w * 0.75]) {
+      ctx.fillStyle = '#eef2f9';
+      ctx.fillRect(sx - 5, 13, 4, h - 13);
+      ctx.fillRect(sx + 1, 13, 4, h - 13);
+    }
+    ctx.fillStyle = '#eef2f9';
+    ctx.fillRect(w * 0.5 - 24, 52, 48, 7);
+    drawWrapped((ox) => {
+      ctx.fillStyle = '#eef2f9';
+      ctx.font = '900 44px "Barlow Condensed", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('9', ox, 66);
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates crisp overhead cheering matchday scarf textures for Barça and Real Madrid fans.
+ */
+export function createFanScarfTexture(club: 'barca' | 'madrid'): THREE.CanvasTexture {
+  const w = 256;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  if (club === 'barca') {
+    ctx.fillStyle = '#004d98';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#a50044';
+    ctx.fillRect(0, 0, 52, h);
+    ctx.fillRect(w - 52, 0, 52, h);
+    ctx.fillStyle = '#f2b705';
+    ctx.fillRect(0, 0, w, 7);
+    ctx.fillRect(0, h - 7, w, 7);
+    ctx.fillRect(52, 0, 7, h);
+    ctx.fillRect(w - 59, 0, 7, h);
+    ctx.fillStyle = '#f8d24e';
+    ctx.font = '900 32px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BARÇA', w / 2, h / 2 + 2);
+  } else {
+    ctx.fillStyle = '#f4f6fa';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#15244d';
+    ctx.fillRect(0, 0, 44, h);
+    ctx.fillRect(w - 44, 0, 44, h);
+    ctx.fillStyle = '#d9a51c';
+    ctx.fillRect(0, 0, w, 7);
+    ctx.fillRect(0, h - 7, w, 7);
+    ctx.fillRect(44, 0, 7, h);
+    ctx.fillRect(w - 51, 0, 7, h);
+    ctx.fillStyle = '#15244d';
+    ctx.font = '900 28px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MADRID', w / 2, h / 2 + 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+

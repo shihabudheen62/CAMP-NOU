@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Check, ChevronDown, Menu, Ticket } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
 import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
+import { TimeOfDayMode } from './arena/buildArena';
 import {
   DEFAULT_MATCH_ID,
   getMatchById,
@@ -27,7 +28,95 @@ export default function App() {
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null);
   const [roofOpen, setRoofOpen] = useState(false);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayMode>('night');
+  const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
   const [resetToken, setResetToken] = useState(0);
+
+  const anthemAudioRef = useRef<HTMLAudioElement | null>(null);
+  const anthemUserPausedRef = useRef(false);
+
+  // Initialize FC Barcelona stadium anthem audio (autoplays on load if permitted, otherwise on first tap / canopy open)
+  useEffect(() => {
+    const audio = new Audio('/assets/aistudio/Acapella_de3c66ff.m4a');
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0.68;
+    anthemAudioRef.current = audio;
+
+    const syncPlayingState = () => {
+      setIsAnthemPlaying(!audio.paused && !audio.ended);
+    };
+
+    const cleanupGestureListeners = () => {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    };
+
+    const tryAutoPlay = () => {
+      if (anthemUserPausedRef.current) return;
+      audio
+        .play()
+        .then(() => {
+          setIsAnthemPlaying(true);
+          cleanupGestureListeners();
+        })
+        .catch(() => {
+          setIsAnthemPlaying(false);
+        });
+    };
+
+    function onFirstGesture(ev: Event) {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('[data-anthem-toggle="true"]')) return;
+      if (!anthemUserPausedRef.current && audio.paused) {
+        tryAutoPlay();
+      }
+    }
+
+    audio.addEventListener('play', syncPlayingState);
+    audio.addEventListener('pause', syncPlayingState);
+    audio.addEventListener('ended', syncPlayingState);
+
+    tryAutoPlay();
+    window.addEventListener('pointerdown', onFirstGesture, true);
+    window.addEventListener('keydown', onFirstGesture, true);
+
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+      audio.removeEventListener('play', syncPlayingState);
+      audio.removeEventListener('pause', syncPlayingState);
+      audio.removeEventListener('ended', syncPlayingState);
+      audio.pause();
+      audio.src = '';
+      anthemAudioRef.current = null;
+    };
+  }, []);
+
+  const ensureAnthemPlaying = useCallback(() => {
+    const audio = anthemAudioRef.current;
+    if (!audio || anthemUserPausedRef.current || !audio.paused) return;
+    audio
+      .play()
+      .then(() => setIsAnthemPlaying(true))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleAnthem = useCallback(() => {
+    const audio = anthemAudioRef.current;
+    if (!audio) return;
+    if (!audio.paused) {
+      anthemUserPausedRef.current = true;
+      audio.pause();
+      setIsAnthemPlaying(false);
+    } else {
+      anthemUserPausedRef.current = false;
+      audio
+        .play()
+        .then(() => setIsAnthemPlaying(true))
+        .catch(() => setIsAnthemPlaying(false));
+    }
+  }, []);
 
   // Persisted booked keys (`${matchId}__${seatId}`) in localStorage; migrates legacy plain seatIds seamlessly
   const [bookedKeys, setBookedKeys] = useState<Set<string>>(() => {
@@ -99,7 +188,8 @@ export default function App() {
 
   const handleOpenRoof = useCallback(() => {
     setRoofOpen(true);
-  }, []);
+    ensureAnthemPlaying();
+  }, [ensureAnthemPlaying]);
 
   const handleSelectSection = useCallback((sectionId: string) => {
     setRoofOpen(true);
@@ -192,7 +282,11 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#101c31] text-[#f4f6fa]">
+    <div
+      className={`relative h-screen w-screen overflow-hidden text-[#f4f6fa] transition-colors duration-700 ${
+        timeOfDay === 'day' ? 'bg-[#2867b5]' : 'bg-[#101c31]'
+      }`}
+    >
       {/* Isolated Full-Viewport 3D Camp Nou Canvas */}
       <ArenaViewport
         viewMode={viewMode}
@@ -200,6 +294,7 @@ export default function App() {
         activeSeatId={activeSeatId}
         heldSeatIds={currentMatchHeldSeatIds}
         matchTime={selectedMatch.time}
+        timeOfDay={timeOfDay}
         roofOpen={roofOpen}
         onOpenRoof={handleOpenRoof}
         onHoverChange={setHoverAnchor}
@@ -209,10 +304,22 @@ export default function App() {
       />
 
       {/* Top Gradient Readability Scrim */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-[#081020]/78 via-[#081020]/32 to-transparent" />
+      <div
+        className={`pointer-events-none fixed inset-x-0 top-0 z-10 h-24 transition-opacity duration-700 ${
+          timeOfDay === 'day'
+            ? 'bg-gradient-to-b from-[#0b1f3b]/42 via-[#0b1f3b]/14 to-transparent'
+            : 'bg-gradient-to-b from-[#081020]/78 via-[#081020]/32 to-transparent'
+        }`}
+      />
 
       {/* Bottom Gradient Readability Scrim */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#081020]/84 via-[#081020]/36 to-transparent" />
+      <div
+        className={`pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 transition-opacity duration-700 ${
+          timeOfDay === 'day'
+            ? 'bg-gradient-to-t from-[#0b1c34]/58 via-[#0b1c34]/22 to-transparent'
+            : 'bg-gradient-to-t from-[#081020]/84 via-[#081020]/36 to-transparent'
+        }`}
+      />
 
       {/* Top Navigation Header — Unified sleek glass navbar on mobile, floating pills on desktop */}
       <header className="fixed inset-x-0 top-0 z-20 sm:pointer-events-none sm:px-7 sm:pt-5">
@@ -258,8 +365,55 @@ export default function App() {
             <CampNouLockup />
           </button>
 
-          {/* Right: Compact Ticket Wallet trigger on mobile, Interactive Match Selector on desktop */}
-          <div className="pointer-events-auto flex items-center justify-end">
+          {/* Right: Stadium Anthem Play/Pause + Day/Night switcher + Ticket Wallet / Match Selector */}
+          <div className="pointer-events-auto flex items-center justify-end gap-2">
+            {/* Barça Stadium Anthem Play / Pause Toggle */}
+            <button
+              type="button"
+              data-anthem-toggle="true"
+              onClick={handleToggleAnthem}
+              aria-label={isAnthemPlaying ? 'Pause Barça stadium anthem' : 'Play Barça stadium anthem'}
+              title={isAnthemPlaying ? 'Pause Cant del Barça' : 'Play Cant del Barça'}
+              className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all sm:h-10 sm:px-3.5 ${
+                isAnthemPlaying
+                  ? 'border-[#f2b705]/65 bg-[#12203b]/78 text-[#f8d24e] hover:border-[#f2b705] hover:bg-[#172a4d]/88'
+                  : 'border-white/20 bg-[#0b1528]/62 text-[#eef3fb] hover:border-[#f2b705]/60 hover:bg-[#101f3a]/78'
+              }`}
+            >
+              {isAnthemPlaying ? (
+                <>
+                  <Pause className="h-3.5 w-3.5 fill-current text-[#f2b705]" />
+                  <span className="hidden sm:inline">Anthem</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current text-[#dce8f8]" />
+                  <span className="hidden sm:inline">Anthem</span>
+                </>
+              )}
+            </button>
+
+            {/* Day / Night Mode Switch */}
+            <button
+              type="button"
+              onClick={() => setTimeOfDay((m) => (m === 'night' ? 'day' : 'night'))}
+              aria-label={timeOfDay === 'night' ? 'Switch to morning daylight mode' : 'Switch to night match mode'}
+              title={timeOfDay === 'night' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              className="flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1528]/62 px-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/78 sm:h-10 sm:px-3.5"
+            >
+              {timeOfDay === 'day' ? (
+                <>
+                  <Sun className="h-4 w-4 text-[#f8c948]" />
+                  <span className="hidden sm:inline">Day</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-4 w-4 text-[#9ec5ff]" />
+                  <span className="hidden sm:inline">Night</span>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => {

@@ -11,7 +11,7 @@ import {
   getSeatWorldPosition,
   sampleRoundedRect,
 } from './arenaData';
-import { BuiltArena, InteractiveSeatMesh, buildArena } from './buildArena';
+import { BuiltArena, InteractiveSeatMesh, TimeOfDayMode, buildArena } from './buildArena';
 
 export interface HoverAnchor {
   x: number;
@@ -26,6 +26,7 @@ interface ArenaViewportProps {
   activeSeatId: string | null;
   heldSeatIds: Set<string>;
   matchTime: string;
+  timeOfDay: TimeOfDayMode;
   roofOpen: boolean;
   onOpenRoof: () => void;
   onHoverChange: (anchor: HoverAnchor | null) => void;
@@ -57,6 +58,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   activeSeatId,
   heldSeatIds,
   matchTime,
+  timeOfDay,
   roofOpen,
   onOpenRoof,
   onHoverChange,
@@ -73,6 +75,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const activeSeatIdRef = useRef<string | null>(activeSeatId);
   const heldSeatIdsRef = useRef<Set<string>>(heldSeatIds);
   const matchTimeRef = useRef<string>(matchTime);
+  const timeOfDayRef = useRef<TimeOfDayMode>(timeOfDay);
   const roofOpenRef = useRef<boolean>(roofOpen);
   const onOpenRoofRef = useRef(onOpenRoof);
   const onHoverChangeRef = useRef(onHoverChange);
@@ -85,12 +88,14 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const updateColorsTriggerRef = useRef<(() => void) | null>(null);
   const updateRoofTriggerRef = useRef<((open: boolean) => void) | null>(null);
   const updateMatchTimeTriggerRef = useRef<((time: string) => void) | null>(null);
+  const updateTimeOfDayTriggerRef = useRef<((mode: TimeOfDayMode) => void) | null>(null);
 
   viewModeRef.current = viewMode;
   activeSectionIdRef.current = activeSectionId;
   activeSeatIdRef.current = activeSeatId;
   heldSeatIdsRef.current = heldSeatIds;
   matchTimeRef.current = matchTime;
+  timeOfDayRef.current = timeOfDay;
   roofOpenRef.current = roofOpen;
   onOpenRoofRef.current = onOpenRoof;
   onHoverChangeRef.current = onHoverChange;
@@ -114,6 +119,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   useEffect(() => {
     updateMatchTimeTriggerRef.current?.(matchTime);
   }, [matchTime]);
+
+  useEffect(() => {
+    updateTimeOfDayTriggerRef.current?.(timeOfDay);
+  }, [timeOfDay]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -151,7 +160,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -195,11 +204,11 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     controls.enablePan = false;
     controls.update();
 
-    // Bright, crisp Mediterranean stadium night floodlight rig (clear even when zoomed out on mobile)
-    const hemiLight = new THREE.HemisphereLight(0xe6f0ff, 0x1e2b42, 1.38);
+    // Balanced, atmospheric Mediterranean stadium night floodlight rig (rich details, zero over-brightness)
+    const hemiLight = new THREE.HemisphereLight(0xc2d8f8, 0x162134, 0.78);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e6, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.12);
     keyLight.position.set(55, 96, 48);
     keyLight.castShadow = !isSoftwareGl;
     if (keyLight.castShadow) {
@@ -214,30 +223,30 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     scene.add(keyLight);
 
     // Cool night skyline rim light
-    const rimLight = new THREE.DirectionalLight(0x9bc0ff, 0.98);
+    const rimLight = new THREE.DirectionalLight(0x7ea8eb, 0.48);
     rimLight.position.set(-70, 56, -85);
     scene.add(rimLight);
 
-    // Soft camera-side exterior fill so Camp Nou facade & bowl stay well-lit when zoomed out
-    const exteriorFill = new THREE.DirectionalLight(0xcfe2ff, 0.72);
+    // Soft camera-side exterior fill so Camp Nou facade & bowl stay crisp without washing out details
+    const exteriorFill = new THREE.DirectionalLight(0xaec8f0, 0.36);
     exteriorFill.position.set(-60, 68, 120);
     scene.add(exteriorFill);
 
-    // High-power crisp pitch floodlights illuminating the grass field under the night towers
-    const pitchLightLeft = new THREE.PointLight(0xf4f9ff, 580, 195, 1.36);
+    // Crisp pitch floodlights illuminating the grass field under the night ring without glaring seats
+    const pitchLightLeft = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
     pitchLightLeft.position.set(-24, 34, 0);
     scene.add(pitchLightLeft);
 
-    const pitchLightRight = new THREE.PointLight(0xf4f9ff, 580, 195, 1.36);
+    const pitchLightRight = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
     pitchLightRight.position.set(24, 34, 0);
     scene.add(pitchLightRight);
 
-    // Warm golden concourse bounce illuminating upper tiers & seating colors
-    const bowlGlowNorth = new THREE.PointLight(0xffd28a, 330, 145, 1.45);
+    // Subtle warm concourse bounce illuminating upper tiers & seating colors cleanly
+    const bowlGlowNorth = new THREE.PointLight(0xf5c47a, 145, 138, 1.48);
     bowlGlowNorth.position.set(0, 22, -38);
     scene.add(bowlGlowNorth);
 
-    const bowlGlowSouth = new THREE.PointLight(0xffd28a, 310, 145, 1.45);
+    const bowlGlowSouth = new THREE.PointLight(0xf5c47a, 135, 138, 1.48);
     bowlGlowSouth.position.set(0, 22, 38);
     scene.add(bowlGlowSouth);
 
@@ -458,11 +467,56 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     updateMatchTimeTriggerRef.current = (time: string) => {
       arena.setMatchTime(time);
     };
+    updateTimeOfDayTriggerRef.current = (mode: TimeOfDayMode) => {
+      arena.setTimeOfDay(mode);
+    };
+
+    // Pre-allocated Day <-> Night lighting palette for GC-free per-frame transitions
+    const nightHemiSky = new THREE.Color(0xc2d8f8);
+    const dayHemiSky = new THREE.Color(0x9bc4ec);
+    const nightHemiGround = new THREE.Color(0x162134);
+    const dayHemiGround = new THREE.Color(0x585042);
+    const nightKeyCol = new THREE.Color(0xfff1dc);
+    const dayKeyCol = new THREE.Color(0xfff2da);
+    const nightRimCol = new THREE.Color(0x7ea8eb);
+    const dayRimCol = new THREE.Color(0xaecce8);
+    const nightFillCol = new THREE.Color(0xaec8f0);
+    const dayFillCol = new THREE.Color(0xe8dfd0);
+    const nightKeyPos = new THREE.Vector3(55, 96, 48);
+    const dayKeyPos = new THREE.Vector3(96, 126, 68);
+
+    const applyLightingForDayFactor = (df: number) => {
+      const nf = 1 - df;
+      hemiLight.color.lerpColors(nightHemiSky, dayHemiSky, df);
+      hemiLight.groundColor.lerpColors(nightHemiGround, dayHemiGround, df);
+      hemiLight.intensity = 0.78 * nf + 0.68 * df;
+
+      keyLight.color.lerpColors(nightKeyCol, dayKeyCol, df);
+      keyLight.intensity = 1.12 * nf + 1.48 * df;
+      keyLight.position.lerpVectors(nightKeyPos, dayKeyPos, df);
+
+      rimLight.color.lerpColors(nightRimCol, dayRimCol, df);
+      rimLight.intensity = 0.48 * nf + 0.24 * df;
+
+      exteriorFill.color.lerpColors(nightFillCol, dayFillCol, df);
+      exteriorFill.intensity = 0.36 * nf + 0.22 * df;
+
+      pitchLightLeft.intensity = 340 * nf;
+      pitchLightRight.intensity = 340 * nf;
+      bowlGlowNorth.intensity = 145 * nf;
+      bowlGlowSouth.intensity = 135 * nf;
+
+      scene.environmentIntensity = 0.42 * nf + 0.34 * df;
+      fog.density = 0.00145 * nf + 0.00028 * df;
+      renderer.toneMappingExposure = 0.94 * nf + 0.86 * df;
+    };
 
     // Initial state sync
     arena.setMatchTime(matchTimeRef.current);
+    arena.setTimeOfDay(timeOfDayRef.current);
     arena.setRoofOpen(roofOpenRef.current);
     arena.updateSky(camera.position, 0, 0);
+    applyLightingForDayFactor(arena.getDayFactor());
     bgColor.copy(arena.skyHorizonColor);
     fog.color.copy(arena.skyHorizonColor);
     rebuildSeats();
@@ -847,6 +901,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       }
 
       arena.updateSky(camera.position, elapsedSec, dt);
+      applyLightingForDayFactor(arena.getDayFactor());
       bgColor.copy(arena.skyHorizonColor);
       fog.color.copy(arena.skyHorizonColor);
       renderer.render(scene, camera);

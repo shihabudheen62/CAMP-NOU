@@ -623,8 +623,8 @@ export function createFacadeTexture(maxAnisotropy: number): THREE.CanvasTexture 
     ctx.fillRect(0, gal.y + gal.hh - 4, w, 4);
   }
 
-  // Crisp pale horizontal spandrel slabs dividing the 3 levels
-  ctx.fillStyle = '#c8ccd6';
+  // Warm Barcelona architectural stone off-white spandrel slabs dividing the 3 levels
+  ctx.fillStyle = '#b8b0a3';
   ctx.fillRect(0, 0, w, 24);
   ctx.fillRect(0, 156, w, 28);
   ctx.fillRect(0, 316, w, 28);
@@ -677,10 +677,10 @@ export function createCampNouSoffitTexture(maxAnisotropy: number): THREE.CanvasT
       innerHex = '#d93c66';
     }
 
-    // y=0 -> UV v=1 (outer white rim), y=h -> UV v=0 (inner recessed gallery)
+    // y=0 -> UV v=1 (outer warm off-white stone rim), y=h -> UV v=0 (inner recessed gallery)
     const slatGrad = ctx.createLinearGradient(0, 0, 0, h);
-    slatGrad.addColorStop(0.0, '#f4e8e8');
-    slatGrad.addColorStop(0.22, '#e8bac4');
+    slatGrad.addColorStop(0.0, '#d8d0c4');
+    slatGrad.addColorStop(0.22, '#cfafb6');
     slatGrad.addColorStop(0.50, innerHex);
     slatGrad.addColorStop(0.88, '#9e264c');
     slatGrad.addColorStop(1.0, '#1e1528');
@@ -1238,14 +1238,14 @@ export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTextu
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Luminous translucent rose-crimson to bright pearl-white inner canopy gradient
+  // Warm architectural champagne off-white & translucent Blaugrana rose inner canopy gradient
   // y=0 outer seam -> y=h inner oculus edge
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
-  baseGrad.addColorStop(0.0, 'rgba(244, 118, 156, 0.94)');
-  baseGrad.addColorStop(0.32, 'rgba(248, 148, 178, 0.88)');
-  baseGrad.addColorStop(0.68, 'rgba(246, 212, 226, 0.84)');
-  baseGrad.addColorStop(0.92, 'rgba(250, 244, 250, 0.92)');
-  baseGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.98)');
+  baseGrad.addColorStop(0.0, 'rgba(218, 122, 148, 0.94)');
+  baseGrad.addColorStop(0.32, 'rgba(226, 152, 170, 0.88)');
+  baseGrad.addColorStop(0.68, 'rgba(228, 208, 210, 0.86)');
+  baseGrad.addColorStop(0.92, 'rgba(232, 224, 216, 0.92)');
+  baseGrad.addColorStop(1.0, 'rgba(234, 228, 220, 0.96)');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
@@ -1255,25 +1255,25 @@ export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTextu
   for (let i = 0; i < bays; i++) {
     const x0 = i * bayW;
     const pleat = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
-    pleat.addColorStop(0.0, 'rgba(92, 28, 62, 0.44)');
-    pleat.addColorStop(0.18, 'rgba(255, 245, 250, 0.56)');
-    pleat.addColorStop(0.50, 'rgba(255, 218, 232, 0.24)');
-    pleat.addColorStop(0.80, 'rgba(138, 46, 86, 0.30)');
-    pleat.addColorStop(1.0, 'rgba(92, 28, 62, 0.44)');
+    pleat.addColorStop(0.0, 'rgba(84, 34, 58, 0.42)');
+    pleat.addColorStop(0.18, 'rgba(242, 234, 228, 0.50)');
+    pleat.addColorStop(0.50, 'rgba(238, 214, 218, 0.24)');
+    pleat.addColorStop(0.80, 'rgba(128, 52, 82, 0.30)');
+    pleat.addColorStop(1.0, 'rgba(84, 34, 58, 0.42)');
     ctx.fillStyle = pleat;
     ctx.fillRect(x0, 0, bayW, h);
 
     // Secondary tension seam
-    ctx.fillStyle = 'rgba(165, 95, 132, 0.28)';
+    ctx.fillStyle = 'rgba(148, 92, 118, 0.28)';
     ctx.fillRect(x0 + bayW * 0.5 - 0.75, 0, 1.5, h);
 
-    // Crisp bright radial ridge rib
-    ctx.fillStyle = 'rgba(255, 248, 252, 0.92)';
+    // Warm off-white radial ridge rib
+    ctx.fillStyle = 'rgba(238, 232, 224, 0.86)';
     ctx.fillRect(x0 - 1.5, 0, 3, h);
   }
 
   // Subtle concentric cable rings
-  ctx.strokeStyle = 'rgba(255, 232, 242, 0.34)';
+  ctx.strokeStyle = 'rgba(236, 224, 222, 0.32)';
   ctx.lineWidth = 2;
   for (let row = 1; row <= 4; row++) {
     const ry = (row / 5) * h;
@@ -1283,8 +1283,8 @@ export function createRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.stroke();
   }
 
-  // Crisp pure white oval oculus compression ring trim
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+  // Warm off-white architectural oculus compression ring trim
+  ctx.fillStyle = 'rgba(232, 226, 216, 0.96)';
   ctx.fillRect(0, h - 20, w, 20);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1326,6 +1326,297 @@ export function createBlaugranaRimTexture(maxAnisotropy: number): THREE.CanvasTe
   v.addColorStop(1.0, 'rgba(0,0,0,0.6)');
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates sunlit daytime Barcelona Les Corts plaza & Mediterranean neighborhood ground texture.
+ */
+export function createDayBarcelonaGroundTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const s = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext('2d')!;
+
+  // Realistic sunlit Mediterranean travertine stone esplanade fading into lush Les Corts terrain
+  const g = ctx.createRadialGradient(s / 2, s / 2, 95, s / 2, s / 2, s * 0.49);
+  g.addColorStop(0.0, '#8d867a');
+  g.addColorStop(0.26, '#827c71');
+  g.addColorStop(0.46, '#767468');
+  g.addColorStop(0.68, '#66745e');
+  g.addColorStop(0.86, '#5f7261');
+  g.addColorStop(1.0, '#627c8c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+
+  // Subtle architectural stone paving texture speckles around the Camp Nou esplanade
+  for (let i = 0; i < 3200; i++) {
+    const a = (i * 2.39996) % (Math.PI * 2);
+    const r = 135 + ((i * 53) % 340);
+    const px = s / 2 + Math.cos(a) * r;
+    const py = s / 2 + Math.sin(a) * r;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(48, 44, 38, 0.12)' : 'rgba(182, 174, 158, 0.10)';
+    ctx.fillRect(px, py, 3, 3);
+  }
+
+  // Sunlit Mediterranean park lawns, gardens & stone courtyard blocks outside the ring road
+  ctx.save();
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + 0.06;
+    const dist = 285 + ((i * 31) % 130);
+    const px = s / 2 + Math.cos(a) * dist;
+    const py = s / 2 + Math.sin(a) * dist;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(72, 102, 54, 0.46)' : i % 3 === 1 ? 'rgba(84, 112, 64, 0.38)' : 'rgba(134, 122, 104, 0.34)';
+    ctx.beginPath();
+    ctx.arc(px, py, 26 + (i % 4) * 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Crisp sunlit limestone radial paving joints around Camp Nou esplanade
+  ctx.save();
+  ctx.strokeStyle = 'rgba(58, 52, 44, 0.20)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(s / 2 + Math.cos(a) * 150, s / 2 + Math.sin(a) * 150);
+    ctx.lineTo(s / 2 + Math.cos(a) * 295, s / 2 + Math.sin(a) * 295);
+    ctx.stroke();
+  }
+  // Concentric plaza promenade rings
+  ctx.strokeStyle = 'rgba(58, 52, 44, 0.14)';
+  for (const rr of [185, 225, 265]) {
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates sunlit daytime Barcelona (Les Corts / Eixample) apartment building facade texture
+ * with warm ochre/sandstone plaster walls, balconies, and sky-reflecting windows (no night lights).
+ */
+export function createDayCityWindowTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich grounded Barcelona sandstone/ochre architectural stucco
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, h);
+  wallGrad.addColorStop(0.0, '#a6937a');
+  wallGrad.addColorStop(0.5, '#96836b');
+  wallGrad.addColorStop(1.0, '#816f5a');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontal Mediterranean floor ledges & balcony slabs with realistic sunlit under-shadows
+  for (let y = 10; y < h - 10; y += 24) {
+    ctx.fillStyle = '#bca990';
+    ctx.fillRect(0, y + 12, w, 3);
+    ctx.fillStyle = 'rgba(42, 34, 26, 0.38)';
+    ctx.fillRect(0, y + 15, w, 3);
+
+    for (let x = 8; x < w - 8; x += 18) {
+      // Unlit daytime glass reflecting the deep blue Mediterranean sky
+      ctx.fillStyle = '#293e54';
+      ctx.fillRect(x, y, 10, 12);
+      ctx.fillStyle = 'rgba(128, 172, 212, 0.42)';
+      ctx.fillRect(x + 1, y + 1, 8, 4);
+      // Subtle dark wrought-iron balcony railing
+      ctx.fillStyle = 'rgba(32, 38, 46, 0.62)';
+      ctx.fillRect(x - 1, y + 9, 12, 2);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates sunlit daytime architectural smoked-glass facade texture for Camp Nou exterior galleries
+ * (crisp blue sky reflections & glass mullions, zero night room lights).
+ */
+export function createDayFacadeTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#283444';
+  ctx.fillRect(0, 0, w, h);
+
+  const galleries = [
+    { y: 34, hh: 114 },
+    { y: 194, hh: 114 },
+    { y: 354, hh: 118 },
+  ];
+
+  for (const gal of galleries) {
+    // Architectural tinted curtain-wall glass reflecting deep Barcelona blue sky & shaded concourse
+    const g = ctx.createLinearGradient(0, gal.y, 0, gal.y + gal.hh);
+    g.addColorStop(0.0, '#162230');
+    g.addColorStop(0.28, '#2d4b6c');
+    g.addColorStop(0.58, '#41658a');
+    g.addColorStop(0.84, '#24364c');
+    g.addColorStop(1.0, '#151f2c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, gal.y, w, gal.hh);
+
+    // Crisp subtle daylight glass reflections across panes
+    for (let x = 0; x < w; x += 28) {
+      if ((x / 28) % 3 === 0) {
+        ctx.fillStyle = 'rgba(155, 195, 232, 0.18)';
+        ctx.fillRect(x + 3, gal.y + 8, 22, gal.hh - 20);
+      } else if ((x / 28) % 5 === 0) {
+        ctx.fillStyle = 'rgba(15, 24, 38, 0.30)';
+        ctx.fillRect(x + 3, gal.y + 8, 22, gal.hh - 20);
+      }
+      ctx.fillStyle = 'rgba(18, 24, 34, 0.80)';
+      ctx.fillRect(x, gal.y, 3, gal.hh);
+    }
+
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.58)';
+    ctx.fillRect(0, gal.y + gal.hh * 0.62, w, 3);
+  }
+
+  // Grounded sunlit Barcelona travertine limestone spandrel slabs
+  ctx.fillStyle = '#a49b8e';
+  ctx.fillRect(0, 0, w, 24);
+  ctx.fillRect(0, 156, w, 28);
+  ctx.fillRect(0, 316, w, 28);
+  ctx.fillRect(0, 480, w, 32);
+
+  // Crisp architectural daylight shadow beneath each cantilevered deck
+  ctx.fillStyle = 'rgba(20, 24, 34, 0.62)';
+  ctx.fillRect(0, 24, w, 12);
+  ctx.fillRect(0, 184, w, 12);
+  ctx.fillRect(0, 344, w, 12);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(6, 1);
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates sunlit daytime slatted architectural undersides for Camp Nou's 3 cantilevered decks
+ * (warm shaded travertine limestone & subtle Blaugrana architectural slats, matching daytime Camp Nou render).
+ */
+export function createDayCampNouSoffitTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#6f685e';
+  ctx.fillRect(0, 0, w, h);
+
+  const slatCount = 192;
+  const slatStep = w / slatCount;
+
+  for (let i = 0; i < slatCount; i++) {
+    const x = i * slatStep;
+    let accentHex = '#968d7f';
+    if (i % 7 === 0) accentHex = '#2c4f8a';
+    else if (i % 7 === 3) accentHex = '#7c2d42';
+
+    const slatGrad = ctx.createLinearGradient(0, 0, 0, h);
+    slatGrad.addColorStop(0.0, '#aba396');
+    slatGrad.addColorStop(0.32, '#968d7f');
+    slatGrad.addColorStop(0.68, accentHex);
+    slatGrad.addColorStop(1.0, '#544e46');
+    ctx.fillStyle = slatGrad;
+    ctx.fillRect(x + 1.4, 0, slatStep - 3.0, h);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates crisp sunlit daytime architectural warm-ivory pleated PTFE inner canopy texture
+ * with sculpted shadow folds (matching the 2027 daytime Spotify Camp Nou aerial photo, never blown out to flat white).
+ */
+export function createDayRoofInnerTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+  baseGrad.addColorStop(0.0, 'rgba(176, 171, 162, 0.97)');
+  baseGrad.addColorStop(0.5, 'rgba(194, 189, 180, 0.96)');
+  baseGrad.addColorStop(1.0, 'rgba(204, 199, 190, 0.98)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const bays = 52;
+  const bayW = w / bays;
+  for (let i = 0; i < bays; i++) {
+    const x0 = i * bayW;
+    const pleat = ctx.createLinearGradient(x0, 0, x0 + bayW, 0);
+    pleat.addColorStop(0.0, 'rgba(72, 74, 80, 0.44)');
+    pleat.addColorStop(0.22, 'rgba(228, 224, 216, 0.56)');
+    pleat.addColorStop(0.55, 'rgba(172, 168, 160, 0.28)');
+    pleat.addColorStop(0.84, 'rgba(98, 96, 94, 0.36)');
+    pleat.addColorStop(1.0, 'rgba(72, 74, 80, 0.44)');
+    ctx.fillStyle = pleat;
+    ctx.fillRect(x0, 0, bayW, h);
+
+    ctx.fillStyle = 'rgba(218, 214, 206, 0.78)';
+    ctx.fillRect(x0 - 1.5, 0, 3, h);
+  }
+
+  ctx.strokeStyle = 'rgba(96, 94, 90, 0.32)';
+  ctx.lineWidth = 2;
+  for (let row = 1; row <= 4; row++) {
+    const ry = (row / 5) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, ry);
+    ctx.lineTo(w, ry);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(188, 183, 174, 0.98)';
+  ctx.fillRect(0, h - 20, w, 20);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

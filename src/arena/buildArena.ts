@@ -17,6 +17,11 @@ import {
   createBlaugranaRimTexture,
   createCampNouSoffitTexture,
   createCityWindowTexture,
+  createDayBarcelonaGroundTexture,
+  createDayCampNouSoffitTexture,
+  createDayCityWindowTexture,
+  createDayFacadeTexture,
+  createDayRoofInnerTexture,
   createFacadeTexture,
   createGoalNetTexture,
   createGroundAlphaTexture,
@@ -46,6 +51,8 @@ export interface InteractiveSeatMesh {
   yawFacingRink: number;
 }
 
+export type TimeOfDayMode = 'night' | 'day';
+
 export interface BuiltArena {
   root: THREE.Group;
   sectionHitMeshes: THREE.Mesh[];
@@ -57,6 +64,8 @@ export interface BuiltArena {
   updateLivingDetails: (elapsedSec: number, dt: number) => void;
   updateSky: (cameraPos: THREE.Vector3, elapsedSec: number, dt: number) => void;
   setMatchTime: (timeStr: string) => void;
+  setTimeOfDay: (mode: TimeOfDayMode) => void;
+  getDayFactor: () => number;
   setRoofOpen: (open: boolean) => void;
   rebuildActiveSectionSeats: (
     sectionId: string | null,
@@ -457,11 +466,15 @@ export function buildArena(
   ledTexUpper.offset.x = 0.45;
   const boardTex = track(createPerimeterBoardTexture(maxAniso));
   const facadeTex = track(createFacadeTexture(maxAniso));
+  const dayFacadeTex = track(createDayFacadeTexture(maxAniso));
   const soffitTex = track(createCampNouSoffitTexture(maxAniso));
+  const daySoffitTex = track(createDayCampNouSoffitTexture(maxAniso));
   const plazaRaysTex = track(createPlazaRaysTexture(maxAniso));
   const groundTex = track(createBarcelonaGroundTexture(maxAniso));
+  const dayGroundTex = track(createDayBarcelonaGroundTexture(maxAniso));
   const groundAlphaTex = track(createGroundAlphaTexture());
   const cityWinTex = track(createCityWindowTexture());
+  const dayCityWinTex = track(createDayCityWindowTexture());
   const poolTex = track(createLightPoolTexture());
 
   // =========================================================
@@ -477,9 +490,10 @@ export function buildArena(
     sunsetStrength: number;
     starOpacity: number;
     moonOpacity: number;
+    sunOpacity: number;
   }
 
-  const SKY_PRESETS: Record<'night' | 'twilight' | 'dusk', SkyPreset> = {
+  const SKY_PRESETS: Record<'night' | 'twilight' | 'dusk' | 'day', SkyPreset> = {
     // 20:45 / 21:00 / 21:30 — Authentic Barcelona Night Match under floodlights, moon & stars
     night: {
       horizonColor: new THREE.Color(0x0b1426),
@@ -491,6 +505,7 @@ export function buildArena(
       sunsetStrength: 0.24,
       starOpacity: 1.0,
       moonOpacity: 1.0,
+      sunOpacity: 0.0,
     },
     // 19:00 — Deep Mediterranean Blue-Hour Twilight
     twilight: {
@@ -503,6 +518,7 @@ export function buildArena(
       sunsetStrength: 0.52,
       starOpacity: 0.62,
       moonOpacity: 0.68,
+      sunOpacity: 0.0,
     },
     // 18:30 — Warm Late-Evening Golden Dusk
     dusk: {
@@ -515,6 +531,20 @@ export function buildArena(
       sunsetStrength: 0.82,
       starOpacity: 0.24,
       moonOpacity: 0.30,
+      sunOpacity: 0.0,
+    },
+    // Crisp Sunlit Mediterranean Morning / Daytime Barcelona Sky (rich azure, zero white washout)
+    day: {
+      horizonColor: new THREE.Color(0x6c9cc8),
+      midSkyColor: new THREE.Color(0x2867b5),
+      zenithColor: new THREE.Color(0x0c3b82),
+      cloudShadow: new THREE.Color(0x6c87a4),
+      cloudLight: new THREE.Color(0xc6d6e6),
+      sunsetColor: new THREE.Color(0xe0cfa4),
+      sunsetStrength: 0.14,
+      starOpacity: 0.0,
+      moonOpacity: 0.0,
+      sunOpacity: 1.0,
     },
   };
 
@@ -528,13 +558,18 @@ export function buildArena(
     return SKY_PRESETS.dusk;
   }
 
+  let currentMatchTimeStr = '21:00';
+  let timeOfDayMode: TimeOfDayMode = 'night';
+  let dayFactor = 0;
   let targetSkyPreset: SkyPreset = SKY_PRESETS.night;
+  let applyTimeOfDayMaterials: ((df: number) => void) | null = null;
 
   const skyHorizonColor = SKY_PRESETS.night.horizonColor.clone();
   const skyUniforms = {
     uTime: { value: 0 },
     uHorizonShift: { value: -0.22 },
     uSunDir: { value: new THREE.Vector3(-0.32, 0.08, -0.94).normalize() },
+    uDaySunDir: { value: new THREE.Vector3(0.46, 0.36, -0.81).normalize() },
     uMoonDir: { value: new THREE.Vector3(0.54, 0.16, -0.82).normalize() },
     uHorizonColor: { value: skyHorizonColor },
     uMidSkyColor: { value: SKY_PRESETS.night.midSkyColor.clone() },
@@ -545,6 +580,7 @@ export function buildArena(
     uSunsetStrength: { value: SKY_PRESETS.night.sunsetStrength },
     uStarOpacity: { value: SKY_PRESETS.night.starOpacity },
     uMoonOpacity: { value: SKY_PRESETS.night.moonOpacity },
+    uSunOpacity: { value: SKY_PRESETS.night.sunOpacity },
   };
 
   const skyMat = track(
@@ -564,6 +600,7 @@ export function buildArena(
         uniform float uTime;
         uniform float uHorizonShift;
         uniform vec3 uSunDir;
+        uniform vec3 uDaySunDir;
         uniform vec3 uMoonDir;
         uniform vec3 uHorizonColor;
         uniform vec3 uMidSkyColor;
@@ -574,6 +611,7 @@ export function buildArena(
         uniform float uSunsetStrength;
         uniform float uStarOpacity;
         uniform float uMoonOpacity;
+        uniform float uSunOpacity;
         varying vec3 vDir;
 
         float hash21(vec2 p) {
@@ -616,23 +654,35 @@ export function buildArena(
           vec3 sky = mix(uHorizonColor, uMidSkyColor, midBlend);
           sky = mix(sky, uZenithColor, highBlend);
 
-          // Directional horizon glow (subtle coastal night haze at 21:00, warm sunset afterglow at 18:30)
+          // Directional horizon glow (night coastal haze / dusk afterglow / warm morning scatter)
           vec3 shiftedDir = normalize(vec3(dir.x, max(y, -0.2), dir.z));
           float sunAlign = max(dot(shiftedDir, uSunDir), 0.0);
           float horizonBand = exp(-abs(y - 0.025) * 7.5) * smoothstep(-0.08, 0.015, y);
           float glowBroad = pow(sunAlign, 2.4) * horizonBand;
           float glowCore  = pow(sunAlign, 9.0) * exp(-abs(y - 0.02) * 14.0) * smoothstep(-0.06, 0.015, y);
-          sky += uSunsetColor * (glowBroad * 0.68 + glowCore * 0.55) * uSunsetStrength;
+          sky += uSunsetColor * (glowBroad * 0.68 + glowCore * 0.55) * uSunsetStrength * (1.0 - uSunOpacity * 0.72);
+
+          // Radiant Mediterranean morning sun + natural atmospheric solar scatter in Day mode
+          if (uSunOpacity > 0.01) {
+            float daySunAlign = max(dot(shiftedDir, uDaySunDir), 0.0);
+            float daySunDisc = smoothstep(0.9968, 0.9990, daySunAlign);
+            float daySunHalo = pow(daySunAlign, 22.0) * 0.24 + pow(daySunAlign, 5.0) * 0.08;
+            float sunVis = smoothstep(-0.02, 0.06, y) * uSunOpacity;
+            sky += vec3(0.96, 0.90, 0.74) * daySunHalo * sunVis;
+            sky += vec3(1.0, 0.97, 0.88) * daySunDisc * 1.15 * sunVis;
+          }
 
           // Luminous nocturnal moon + soft atmospheric halo
-          float moonAlign = max(dot(shiftedDir, uMoonDir), 0.0);
-          float moonDisc = smoothstep(0.9986, 0.99935, moonAlign);
-          float moonHalo = pow(moonAlign, 26.0) * 0.34 + pow(moonAlign, 6.0) * 0.075;
-          float moonVis = smoothstep(-0.01, 0.05, y) * uMoonOpacity;
-          sky += vec3(0.45, 0.60, 0.88) * moonHalo * moonVis;
-          sky += vec3(0.95, 0.97, 1.0) * moonDisc * 1.45 * moonVis;
+          if (uMoonOpacity > 0.01) {
+            float moonAlign = max(dot(shiftedDir, uMoonDir), 0.0);
+            float moonDisc = smoothstep(0.9986, 0.99935, moonAlign);
+            float moonHalo = pow(moonAlign, 26.0) * 0.34 + pow(moonAlign, 6.0) * 0.075;
+            float moonVis = smoothstep(-0.01, 0.05, y) * uMoonOpacity;
+            sky += vec3(0.45, 0.60, 0.88) * moonHalo * moonVis;
+            sky += vec3(0.95, 0.97, 1.0) * moonDisc * 1.45 * moonVis;
+          }
 
-          // Layered drifting nocturnal/evening clouds on curved sky canopy
+          // Layered drifting clouds (dark nocturnal clouds at night, sculpted soft cumulus in daylight)
           float cloudMask = 0.0;
           if (y > -0.01) {
             float elev = max(y, 0.0) + 0.25;
@@ -644,19 +694,22 @@ export function buildArena(
             float c2 = fbm(cloudUv * 2.72 + drift2 + vec2(4.2, -2.9));
             float cloudShape = c1 * 0.68 + c2 * 0.32;
 
-            cloudMask = smoothstep(0.47, 0.78, cloudShape);
+            cloudMask = smoothstep(0.50, 0.80, cloudShape);
             float cloudFade = smoothstep(0.01, 0.11, y) * (1.0 - smoothstep(0.68, 0.98, y) * 0.45);
             cloudMask *= cloudFade;
 
-            float cloudTopLit = smoothstep(0.32, 0.72, c2);
-            vec3 moonRim = vec3(0.32, 0.46, 0.74) * pow(moonAlign, 3.5) * uMoonOpacity;
-            vec3 duskRim = uSunsetColor * pow(sunAlign, 2.2) * uSunsetStrength * 0.9;
-            vec3 litCol = uCloudLight + moonRim + duskRim;
-            vec3 cloudCol = mix(uCloudShadow, litCol, 0.28 + 0.72 * cloudTopLit);
+            float cloudTopLit = smoothstep(0.30, 0.72, c2);
+            float moonAlignC = max(dot(shiftedDir, uMoonDir), 0.0);
+            float daySunAlignC = max(dot(shiftedDir, uDaySunDir), 0.0);
+            vec3 moonRim = vec3(0.32, 0.46, 0.74) * pow(moonAlignC, 3.5) * uMoonOpacity;
+            vec3 duskRim = uSunsetColor * pow(sunAlign, 2.2) * uSunsetStrength * 0.9 * (1.0 - uSunOpacity);
+            vec3 sunRim = vec3(0.14, 0.13, 0.10) * pow(daySunAlignC, 3.0) * uSunOpacity;
+            vec3 litCol = uCloudLight + moonRim + duskRim + sunRim;
+            vec3 cloudCol = mix(uCloudShadow, litCol, 0.30 + 0.70 * cloudTopLit);
 
-            sky = mix(sky, cloudCol, cloudMask * 0.74);
+            sky = mix(sky, cloudCol, cloudMask * mix(0.74, 0.78, uSunOpacity));
 
-            // Crisp twinkling stars in clear night sky (fade naturally near horizon & behind clouds)
+            // Crisp twinkling stars in clear night sky (fade out completely in daytime)
             if (y > 0.05 && uStarOpacity > 0.01) {
               vec2 starCoord = (dir.xz / (y + 0.52)) * 175.0;
               vec2 starGrid = floor(starCoord);
@@ -673,7 +726,7 @@ export function buildArena(
           }
 
           // Smooth horizon mist seal right at y=0 so distant terrain melts invisibly into sky
-          float horizonSeal = exp(-abs(y) * 14.0) * 0.35;
+          float horizonSeal = exp(-abs(y) * 14.0) * 0.38;
           sky = mix(sky, uHorizonColor, horizonSeal);
 
           gl_FragColor = vec4(sky, 1.0);
@@ -688,18 +741,33 @@ export function buildArena(
   skyDome.renderOrder = -1000;
   root.add(skyDome);
 
-  const setMatchTime = (timeStr: string) => {
-    targetSkyPreset = getSkyPresetForTime(timeStr);
+  const syncTargetSkyPreset = () => {
+    targetSkyPreset = timeOfDayMode === 'day' ? SKY_PRESETS.day : getSkyPresetForTime(currentMatchTimeStr);
   };
+
+  const setMatchTime = (timeStr: string) => {
+    currentMatchTimeStr = timeStr;
+    syncTargetSkyPreset();
+  };
+
+  const setTimeOfDay = (mode: TimeOfDayMode) => {
+    timeOfDayMode = mode;
+    syncTargetSkyPreset();
+  };
+
+  const getDayFactor = () => dayFactor;
 
   const updateSky = (cameraPos: THREE.Vector3, elapsedSec: number, dt: number) => {
     skyDome.position.copy(cameraPos);
     skyUniforms.uTime.value = elapsedSec;
-    // Lower horizon gently when elevated in overview so night sky, clouds & stars frame the stadium cleanly
+    // Lower horizon gently when elevated in overview so sky, clouds & stars/sun frame the stadium cleanly
     const targetShift = -THREE.MathUtils.clamp((cameraPos.y - 24) / 310, 0, 0.27);
     skyUniforms.uHorizonShift.value = targetShift;
 
-    const k = dt > 0 ? 1 - Math.exp(-3.2 * dt) : 1;
+    const k = dt > 0 ? 1 - Math.exp(-3.4 * dt) : 1;
+    const targetDay = timeOfDayMode === 'day' ? 1 : 0;
+    dayFactor += (targetDay - dayFactor) * k;
+
     skyHorizonColor.lerp(targetSkyPreset.horizonColor, k);
     skyUniforms.uMidSkyColor.value.lerp(targetSkyPreset.midSkyColor, k);
     skyUniforms.uZenithColor.value.lerp(targetSkyPreset.zenithColor, k);
@@ -709,6 +777,9 @@ export function buildArena(
     skyUniforms.uSunsetStrength.value += (targetSkyPreset.sunsetStrength - skyUniforms.uSunsetStrength.value) * k;
     skyUniforms.uStarOpacity.value += (targetSkyPreset.starOpacity - skyUniforms.uStarOpacity.value) * k;
     skyUniforms.uMoonOpacity.value += (targetSkyPreset.moonOpacity - skyUniforms.uMoonOpacity.value) * k;
+    skyUniforms.uSunOpacity.value += (targetSkyPreset.sunOpacity - skyUniforms.uSunOpacity.value) * k;
+
+    applyTimeOfDayMaterials?.(dayFactor);
   };
 
   // =========================================================
@@ -1709,9 +1780,9 @@ export function buildArena(
     )
   );
 
-  // Ground-level pale-stone entrance podium plinth grounding the oval cleanly onto the illuminated plaza
+  // Ground-level warm Barcelona travertine limestone plinth grounding the stadium cleanly onto the plaza
   const plinthMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xd0d4de, roughness: 0.62, metalness: 0.1, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({ color: 0xb6afa2, roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide })
   );
   root.add(
     new THREE.Mesh(
@@ -1726,22 +1797,22 @@ export function buildArena(
     )
   );
 
-  // 3 Iconic Horizontal Cantilevered Promenade Rings with Glowing Crimson-Blaugrana Slatted Undersides
+  // 3 Iconic Horizontal Cantilevered Promenade Rings in natural warm Barcelona off-white architectural limestone
   const whiteFasciaMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xf0eef4,
-      emissive: new THREE.Color(0xf5c8d8),
-      emissiveIntensity: 0.2,
-      roughness: 0.34,
-      metalness: 0.16,
+      color: 0xd4cdc1,
+      emissive: new THREE.Color(0xc4b2a6),
+      emissiveIntensity: 0.14,
+      roughness: 0.56,
+      metalness: 0.08,
       side: THREE.DoubleSide,
     })
   );
   const terraceWalkMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xd8d5dc,
-      roughness: 0.68,
-      metalness: 0.08,
+      color: 0xbcb5a8,
+      roughness: 0.78,
+      metalness: 0.06,
       side: THREE.DoubleSide,
     })
   );
@@ -1750,18 +1821,18 @@ export function buildArena(
       map: soffitTex,
       emissive: new THREE.Color(0xff9ab8),
       emissiveMap: soffitTex,
-      emissiveIntensity: 0.56,
-      roughness: 0.5,
-      metalness: 0.12,
+      emissiveIntensity: 0.52,
+      roughness: 0.54,
+      metalness: 0.1,
       side: THREE.DoubleSide,
     })
   );
   const glassRailMat = track(
     new THREE.MeshPhysicalMaterial({
-      color: 0xd8e4fa,
+      color: 0xcad6e8,
       transparent: true,
       opacity: 0.32,
-      roughness: 0.12,
+      roughness: 0.14,
       metalness: 0.22,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1769,9 +1840,9 @@ export function buildArena(
   );
   const handrailMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xecf0f8,
-      roughness: 0.28,
-      metalness: 0.62,
+      color: 0xcbd0d8,
+      roughness: 0.36,
+      metalness: 0.56,
       side: THREE.DoubleSide,
     })
   );
@@ -1873,11 +1944,11 @@ export function buildArena(
     );
   }
 
-  // 44 slender perimeter structural columns rising cleanly through all 3 horizontal open decks
+  // 44 slender warm limestone-concrete structural columns rising cleanly through all 3 horizontal open decks
   const colCount = 44;
   const colGeo = track(new THREE.CylinderGeometry(0.4, 0.44, roofY + 0.2, 10));
   const colMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xd4d8e2, roughness: 0.44, metalness: 0.22 })
+    new THREE.MeshStandardMaterial({ color: 0xc2bbb0, roughness: 0.56, metalness: 0.14 })
   );
   const colInst = new THREE.InstancedMesh(colGeo, colMat, colCount);
   for (let i = 0; i < colCount; i++) {
@@ -1971,6 +2042,7 @@ export function buildArena(
 
   const roofOuterTex = track(createRoofOuterTexture(maxAniso));
   const roofInnerTex = track(createRoofInnerTexture(maxAniso));
+  const dayRoofInnerTex = track(createDayRoofInnerTexture(maxAniso));
   const blaugranaRimTex = track(createBlaugranaRimTexture(maxAniso));
 
   // Permanent blue outer roof collar bridging the 3rd-tier floodlight rim to the outer rim
@@ -2113,7 +2185,7 @@ export function buildArena(
   innerCoverMesh.renderOrder = 2;
   roofCoverGroup.add(innerCoverMesh);
 
-  // 3) Crisp bright-white rounded-rectangle ("square radius") oculus compression ring
+  // 3) Warm architectural off-white rounded-rectangle ("square radius") oculus compression ring
   const oculusRingGeo = track(
     createOvalBandGeometry(
       CLOSED_OCULUS_HX - 1.0,
@@ -2127,11 +2199,11 @@ export function buildArena(
   );
   const oculusRingMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xf6f8fc,
-      emissive: new THREE.Color(0x9fb5d9),
-      emissiveIntensity: 0.35,
-      roughness: 0.28,
-      metalness: 0.32,
+      color: 0xdcd6cb,
+      emissive: new THREE.Color(0x9fb0c8),
+      emissiveIntensity: 0.22,
+      roughness: 0.44,
+      metalness: 0.24,
       transparent: true,
       opacity: 1,
       side: THREE.DoubleSide,
@@ -2191,11 +2263,11 @@ export function buildArena(
   const roofRibGeo = track(new THREE.BoxGeometry(0.22, 0.18, 1));
   const roofRibMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xeef3fb,
+      color: 0xd4cec4,
       emissive: new THREE.Color(0x506896),
-      emissiveIntensity: 0.26,
-      roughness: 0.34,
-      metalness: 0.48,
+      emissiveIntensity: 0.2,
+      roughness: 0.42,
+      metalness: 0.42,
       transparent: true,
       opacity: 0.9,
     })
@@ -2476,6 +2548,117 @@ export function buildArena(
   const floodRingGlowMesh = new THREE.Mesh(floodRingGlowGeo, floodRingGlowMat);
   floodRingGlowMesh.renderOrder = 3;
   root.add(floodRingGlowMesh);
+
+  // Smooth Day <-> Night material, texture & fixture adaptation across the entire stadium, plaza & cityscape
+  const _colNightRoad = new THREE.Color(0x1a202d);
+  const _colDayRoad = new THREE.Color(0x3a404a);
+  const _colNightCurb = new THREE.Color(0x3b4252);
+  const _colDayCurb = new THREE.Color(0x948c7e);
+  const _colNightDash = new THREE.Color(0x7c869a);
+  const _colDayDash = new THREE.Color(0xd2d6de);
+  const _colNightPole = new THREE.Color(0x202736);
+  const _colDayPole = new THREE.Color(0x5d6673);
+  const _colNightLeaf = new THREE.Color(0x264432);
+  const _colDayLeaf = new THREE.Color(0x6b9a5c);
+  const _colNightTrunk = new THREE.Color(0x3b2c22);
+  const _colDayTrunk = new THREE.Color(0x594232);
+  const _colNightRoof = new THREE.Color(0x141b27);
+  const _colDayRoof = new THREE.Color(0x7c5440);
+  const _colNightBulb = new THREE.Color(0xffe4ad);
+  const _colDayBulb = new THREE.Color(0x8c96a2);
+  const _colNightHead = new THREE.Color(0xfff5cc);
+  const _colDayHead = new THREE.Color(0xa6b2be);
+  const _colNightTail = new THREE.Color(0xff2f3b);
+  const _colDayTail = new THREE.Color(0x6e1f26);
+  const _colNightFlood = new THREE.Color(0xffffff);
+  const _colDayFlood = new THREE.Color(0x747f8e);
+  const _colNightStrip = new THREE.Color(0xf4f8ff);
+  const _colDayStrip = new THREE.Color(0x7e8794);
+  const _colNightSoffitEmissive = new THREE.Color(0xff9ab8);
+  const _colDaySoffitEmissive = new THREE.Color(0x000000);
+  const _colNightFascia = new THREE.Color(0xd4cdc1);
+  const _colDayFascia = new THREE.Color(0xada699);
+  const _colNightWalk = new THREE.Color(0xbcb5a8);
+  const _colDayWalk = new THREE.Color(0x8c8578);
+  const _colNightPlinth = new THREE.Color(0xb6afa2);
+  const _colDayPlinth = new THREE.Color(0x8a8376);
+  const _colNightCol = new THREE.Color(0xc2bbb0);
+  const _colDayCol = new THREE.Color(0x968f83);
+  const _colNightOculus = new THREE.Color(0xdcd6cb);
+  const _colDayOculus = new THREE.Color(0xb4aea2);
+  const _colNightRib = new THREE.Color(0xd4cec4);
+  const _colDayRib = new THREE.Color(0x9e988e);
+
+  let appliedDayMaps = false;
+
+  applyTimeOfDayMaterials = (df: number) => {
+    const nf = 1 - df;
+    const useDayMaps = df >= 0.45;
+    if (useDayMaps !== appliedDayMaps) {
+      appliedDayMaps = useDayMaps;
+      groundMat.map = useDayMaps ? dayGroundTex : groundTex;
+      groundMat.needsUpdate = true;
+
+      bldgWallMat.map = useDayMaps ? dayCityWinTex : cityWinTex;
+      bldgWallMat.emissiveMap = useDayMaps ? null : cityWinTex;
+      bldgWallMat.needsUpdate = true;
+
+      facadeMat.map = useDayMaps ? dayFacadeTex : facadeTex;
+      facadeMat.emissiveMap = useDayMaps ? null : facadeTex;
+      facadeMat.needsUpdate = true;
+
+      soffitMat.map = useDayMaps ? daySoffitTex : soffitTex;
+      soffitMat.emissiveMap = useDayMaps ? null : soffitTex;
+      soffitMat.needsUpdate = true;
+
+      innerCoverMat.map = useDayMaps ? dayRoofInnerTex : roofInnerTex;
+      innerCoverMat.emissiveMap = useDayMaps ? null : roofInnerTex;
+      innerCoverMat.needsUpdate = true;
+    }
+
+    roadMat.color.lerpColors(_colNightRoad, _colDayRoad, df);
+    curbMat.color.lerpColors(_colNightCurb, _colDayCurb, df);
+    dashMat.color.lerpColors(_colNightDash, _colDayDash, df);
+    dashMat.opacity = 0.42 * nf + 0.62 * df;
+    poleMat.color.lerpColors(_colNightPole, _colDayPole, df);
+    leafMat.color.lerpColors(_colNightLeaf, _colDayLeaf, df);
+    trunkMat.color.lerpColors(_colNightTrunk, _colDayTrunk, df);
+    bldgRoofMat.color.lerpColors(_colNightRoof, _colDayRoof, df);
+    bldgWallMat.emissiveIntensity = 0.46 * nf;
+    bulbMat.color.lerpColors(_colNightBulb, _colDayBulb, df);
+    headLightMat.color.lerpColors(_colNightHead, _colDayHead, df);
+    tailLightMat.color.lerpColors(_colNightTail, _colDayTail, df);
+    poolMat.opacity = 0.52 * nf;
+    beamMat.opacity = 0.38 * nf;
+    plazaRaysMat.opacity = 0.50 * nf;
+    plazaRaysMesh.visible = nf > 0.02;
+    fwPoints.visible = nf > 0.14;
+
+    whiteFasciaMat.color.lerpColors(_colNightFascia, _colDayFascia, df);
+    terraceWalkMat.color.lerpColors(_colNightWalk, _colDayWalk, df);
+    plinthMat.color.lerpColors(_colNightPlinth, _colDayPlinth, df);
+    colMat.color.lerpColors(_colNightCol, _colDayCol, df);
+    oculusRingMat.color.lerpColors(_colNightOculus, _colDayOculus, df);
+    roofRibMat.color.lerpColors(_colNightRib, _colDayRib, df);
+
+    facadeMat.emissiveIntensity = 0.62 * nf;
+    soffitMat.emissive.lerpColors(_colNightSoffitEmissive, _colDaySoffitEmissive, df);
+    soffitMat.emissiveIntensity = 0.30 * nf;
+    whiteFasciaMat.emissiveIntensity = 0.06 * nf;
+    outerCoverMat.emissiveIntensity = 0.22 * nf;
+    collarMat.emissiveIntensity = 0.22 * nf;
+    innerCoverMat.emissiveIntensity = 0.24 * nf;
+    oculusRingMat.emissiveIntensity = 0.10 * nf;
+    roofRibMat.emissiveIntensity = 0.10 * nf;
+    roofCrownMat.emissiveIntensity = 0.20 * nf;
+    blaugranaRimMat.opacity = 0.72 * nf + 0.22 * df;
+
+    floodStripMat.color.lerpColors(_colNightStrip, _colDayStrip, df);
+    floodRingLightMat.color.lerpColors(_colNightFlood, _colDayFlood, df);
+    floodRingGlowMat.opacity = 0.28 * nf;
+    floodRingGlowMesh.visible = nf > 0.02;
+  };
+  applyTimeOfDayMaterials(0);
 
   // =========================================================
   // 5. ALL-STADIUM INSTANCED ROUNDED CHAIRS — SPOTIFY CAMP NOU GRADIENT
@@ -2772,10 +2955,10 @@ export function buildArena(
   let currentInteractiveSeats: InteractiveSeatMesh[] = [];
   let hiddenSectionId: string | null = null;
 
-  const COLOR_FREE = 0x22ee98;   // unmistakable bright glowing emerald = Open to Book
-  const COLOR_TAKEN = 0x0d1524;  // deep matte charcoal-navy = Occupied by fan
-  const COLOR_HELD = 0xffc814;   // vivid glowing Catalan gold = Your Booked Seat
-  const COLOR_HOVER = 0xffffff;  // crisp pure white when hovered
+  const COLOR_FREE = 0x1b8f62;   // calm, realistic stadium emerald = Open to Book (zero harsh neon glare)
+  const COLOR_TAKEN = 0x162133;  // deep matte charcoal-navy = Occupied by fan
+  const COLOR_HELD = 0xdca812;   // refined Catalan gold = Your Booked Seat
+  const COLOR_HOVER = 0xe2ece7;  // soft crisp highlight when hovered
 
   function restoreHiddenInstancedSection() {
     if (!hiddenSectionId) return;
@@ -2823,9 +3006,9 @@ export function buildArena(
 
     if (isHovered) {
       backMat.color.setHex(COLOR_HOVER);
-      backMat.emissive.setHex(0x667870);
-      cushMat.color.setHex(0xf6fbf9);
-      cushMat.emissive.setHex(0x405249);
+      backMat.emissive.setHex(0x32423a);
+      cushMat.color.setHex(0xd4e2dc);
+      cushMat.emissive.setHex(0x202b25);
       item.group.position.set(
         item.basePos.x - item.normal.x * 0.16,
         item.basePos.y + 0.18,
@@ -2833,9 +3016,9 @@ export function buildArena(
       );
     } else if (isHeld) {
       backMat.color.setHex(COLOR_HELD);
-      backMat.emissive.setHex(0x8a6200);
-      cushMat.color.setHex(0xe0a800);
-      cushMat.emissive.setHex(0x4d3400);
+      backMat.emissive.setHex(0x4a3400);
+      cushMat.color.setHex(0xc2900c);
+      cushMat.emissive.setHex(0x2b1e00);
       item.group.position.set(
         item.basePos.x,
         item.basePos.y + 0.06,
@@ -2843,14 +3026,14 @@ export function buildArena(
       );
     } else if (item.status === 'available') {
       backMat.color.setHex(COLOR_FREE);
-      backMat.emissive.setHex(0x0d7348);
-      cushMat.color.setHex(0x14c47d);
-      cushMat.emissive.setHex(0x084a30);
+      backMat.emissive.setHex(0x062b1c);
+      cushMat.color.setHex(0x15734e);
+      cushMat.emissive.setHex(0x041d13);
       item.group.position.copy(item.basePos);
     } else {
       backMat.color.setHex(COLOR_TAKEN);
       backMat.emissive.setHex(0x000000);
-      cushMat.color.setHex(0x0a101c);
+      cushMat.color.setHex(0x111a29);
       cushMat.emissive.setHex(0x000000);
       item.group.position.copy(item.basePos);
     }
@@ -2888,8 +3071,8 @@ export function buildArena(
       seatGroup.position.copy(basePos);
       seatGroup.rotation.y = wp.yawFacingRink;
 
-      const backMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.36, metalness: 0.08 });
-      const cushMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.44, metalness: 0.06 });
+      const backMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.54, metalness: 0.04 });
+      const cushMat = new THREE.MeshStandardMaterial({ color: COLOR_FREE, roughness: 0.58, metalness: 0.04 });
 
       // Rounded reclined stadium backrest
       const backrest = new THREE.Mesh(detailBackGeo, backMat);
@@ -3002,6 +3185,8 @@ export function buildArena(
     updateLivingDetails: updateAllLiving,
     updateSky,
     setMatchTime,
+    setTimeOfDay,
+    getDayFactor,
     setRoofOpen,
     rebuildActiveSectionSeats,
     updateActiveSeatColors,

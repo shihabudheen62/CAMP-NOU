@@ -39,7 +39,7 @@ export default function App() {
   useEffect(() => {
     const audio = new Audio('/assets/aistudio/Acapella_de3c66ff.m4a');
     audio.loop = true;
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
     audio.volume = 0.68;
     anthemAudioRef.current = audio;
 
@@ -323,14 +323,14 @@ export default function App() {
 
       {/* Top Navigation Header — Unified sleek glass navbar on mobile, floating pills on desktop */}
       <header className="fixed inset-x-0 top-0 z-20 sm:pointer-events-none sm:px-7 sm:pt-5">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/14 bg-[#0a1428]/78 px-3 py-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.4)] backdrop-blur-xl sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/14 bg-[#0a1428]/92 px-3 py-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.4)] sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
           {/* Left: Section list / Back */}
           <div className="pointer-events-auto flex items-center justify-start">
             <button
               type="button"
               onClick={handleBack}
               aria-label={viewMode === 'overview' ? 'Section list' : 'Back'}
-              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/18 bg-white/[0.07] px-3 text-xs font-medium tracking-wide text-[#eef3fb] transition-all hover:border-white/35 hover:bg-white/14 hover:text-[#f2b705] sm:h-auto sm:border-white/20 sm:bg-[#0b1528]/58 sm:px-4 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.38)] sm:backdrop-blur-xl"
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/18 bg-white/[0.08] px-3 text-xs font-medium tracking-wide text-[#eef3fb] transition-all hover:border-white/35 hover:bg-white/16 hover:text-[#f2b705] sm:h-auto sm:border-white/20 sm:bg-[#0b1528]/88 sm:px-4 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.42)]"
             >
               {viewMode === 'overview' ? (
                 <>
@@ -360,7 +360,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleTitleClick}
-            className="pointer-events-auto flex items-center justify-center rounded-full px-1 py-0.5 transition-all hover:opacity-90 sm:border sm:border-white/16 sm:bg-[#0b1528]/52 sm:px-5 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.38)] sm:backdrop-blur-xl sm:hover:border-white/30 sm:hover:bg-[#0b1528]/72"
+            className="pointer-events-auto flex items-center justify-center rounded-full px-1 py-0.5 transition-all hover:opacity-90 sm:border sm:border-white/16 sm:bg-[#0b1528]/86 sm:px-5 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.42)] sm:hover:border-white/30 sm:hover:bg-[#0b1528]/95"
           >
             <CampNouLockup />
           </button>
@@ -374,10 +374,10 @@ export default function App() {
               onClick={handleToggleAnthem}
               aria-label={isAnthemPlaying ? 'Pause Barça stadium anthem' : 'Play Barça stadium anthem'}
               title={isAnthemPlaying ? 'Pause Cant del Barça' : 'Play Cant del Barça'}
-              className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all sm:h-10 sm:px-3.5 ${
+              className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium shadow-[0_8px_24px_rgba(0,0,0,0.36)] transition-all sm:h-10 sm:px-3.5 ${
                 isAnthemPlaying
-                  ? 'border-[#f2b705]/65 bg-[#12203b]/78 text-[#f8d24e] hover:border-[#f2b705] hover:bg-[#172a4d]/88'
-                  : 'border-white/20 bg-[#0b1528]/62 text-[#eef3fb] hover:border-[#f2b705]/60 hover:bg-[#101f3a]/78'
+                  ? 'border-[#f2b705]/65 bg-[#12203b]/92 text-[#f8d24e] hover:border-[#f2b705] hover:bg-[#172a4d]'
+                  : 'border-white/20 bg-[#0b1528]/88 text-[#eef3fb] hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95'
               }`}
             >
               {isAnthemPlaying ? (
@@ -399,7 +399,7 @@ export default function App() {
               onClick={() => setTimeOfDay((m) => (m === 'night' ? 'day' : 'night'))}
               aria-label={timeOfDay === 'night' ? 'Switch to morning daylight mode' : 'Switch to night match mode'}
               title={timeOfDay === 'night' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1528]/62 px-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/78 sm:h-10 sm:px-3.5"
+              className="flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1528]/88 px-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.36)] transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95 sm:h-10 sm:px-3.5"
             >
               {timeOfDay === 'day' ? (
                 <>
@@ -438,7 +438,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMatchPickerOpen(true)}
-              className="hidden items-center gap-3 rounded-full border border-white/18 bg-[#0b1528]/58 px-4 py-2 text-right shadow-[0_8px_24px_rgba(0,0,0,0.32)] backdrop-blur-xl transition-all hover:border-[#f2b705]/55 hover:bg-[#101f3a]/75 sm:flex"
+              className="hidden items-center gap-3 rounded-full border border-white/18 bg-[#0b1528]/88 px-4 py-2 text-right shadow-[0_8px_24px_rgba(0,0,0,0.38)] transition-all hover:border-[#f2b705]/55 hover:bg-[#101f3a]/95 sm:flex"
             >
               <div>
                 <div className="whitespace-nowrap text-xs font-semibold text-[#eef3fb]">
@@ -461,7 +461,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMatchPickerOpen(true)}
-              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/18 bg-[#0b1528]/72 px-3.5 py-1.5 text-[11px] font-medium text-[#eef3fb] shadow-lg backdrop-blur-xl"
+              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/18 bg-[#0b1528]/90 px-3.5 py-1.5 text-[11px] font-medium text-[#eef3fb] shadow-lg"
             >
               <Calendar className="h-3.5 w-3.5 shrink-0 text-[#f2b705]" />
               <span className="truncate font-semibold">Barça v {selectedMatch.opponent}</span>
@@ -481,7 +481,7 @@ export default function App() {
           }}
           className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
         >
-          <div className="min-w-[192px] rounded-2xl border border-[#f2b705]/45 bg-[#0b1528]/72 px-4 py-2.5 text-center shadow-[0_14px_36px_rgba(0,0,0,0.52)] backdrop-blur-xl">
+          <div className="min-w-[192px] rounded-2xl border border-[#f2b705]/45 bg-[#0b1528]/92 px-4 py-2.5 text-center shadow-[0_14px_36px_rgba(0,0,0,0.55)]">
             <div className="font-display text-3xl font-bold leading-none tabular-nums text-[#f8fafc]">
               {hoverAnchor.section.id}
             </div>
@@ -503,7 +503,7 @@ export default function App() {
           }}
           className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
         >
-          <div className="min-w-[122px] rounded-2xl border border-white/25 bg-[#0b1528]/78 px-3.5 py-2 text-center shadow-[0_14px_34px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+          <div className="min-w-[122px] rounded-2xl border border-white/25 bg-[#0b1528]/92 px-3.5 py-2 text-center shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
             <div className="text-[10px] font-medium tracking-[0.08em] tabular-nums text-[#d2deee]">
               ROW {hoverAnchor.seat.row}, SEAT {hoverAnchor.seat.seat}
             </div>
@@ -527,10 +527,10 @@ export default function App() {
               setDrawerTab('tickets');
               setDrawerOpen(true);
             }}
-            className={`flex items-center gap-2.5 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all ${
+            className={`flex items-center gap-2.5 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition-all ${
               bookedKeys.size > 0
-                ? 'border border-[#f2b705]/65 bg-[#f2b705]/18 text-white hover:bg-[#f2b705] hover:text-[#09111f]'
-                : 'border border-white/22 bg-[#0b1528]/65 text-[#e6edf7] hover:border-[#f2b705]/55 hover:bg-[#132240]/80 hover:text-[#f2b705]'
+                ? 'border border-[#f2b705]/65 bg-[#1b2238]/92 text-white hover:bg-[#f2b705] hover:text-[#09111f]'
+                : 'border border-white/22 bg-[#0b1528]/88 text-[#e6edf7] hover:border-[#f2b705]/55 hover:bg-[#132240]/95 hover:text-[#f2b705]'
             }`}
           >
             <Ticket className={`h-4 w-4 ${bookedKeys.size > 0 ? 'text-[#f2b705]' : ''}`} />
@@ -548,10 +548,10 @@ export default function App() {
               ensureAnthemPlaying();
               handleSelectSection('V2');
             }}
-            className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all ${
+            className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition-all ${
               activeSection?.tier === 'vip'
                 ? 'border-[#f2b705] bg-[#f2b705] text-[#09111f]'
-                : 'border-[#f2b705]/55 bg-[#121e36]/74 text-[#f6cf59] hover:border-[#f2b705] hover:bg-[#f2b705] hover:text-[#09111f]'
+                : 'border-[#f2b705]/55 bg-[#121e36]/92 text-[#f6cf59] hover:border-[#f2b705] hover:bg-[#f2b705] hover:text-[#09111f]'
             }`}
           >
             <Crown className="h-3.5 w-3.5" />
@@ -559,7 +559,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/62 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.48)] backdrop-blur-xl sm:gap-5 sm:px-5 sm:py-3">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/90 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.5)] sm:gap-5 sm:px-5 sm:py-3">
           {viewMode === 'seat' && activeSection && activeSeat ? (
             <>
               <div className="flex items-center gap-3 text-left">
@@ -585,7 +585,7 @@ export default function App() {
                 onClick={handleOpenBookingModal}
                 className={`flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] shadow-lg transition-all ${
                   isSeatHeld
-                    ? 'border border-emerald-400/55 bg-emerald-500/20 text-emerald-200 backdrop-blur-md hover:bg-emerald-500/32 hover:text-white'
+                    ? 'border border-emerald-400/55 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-800/90 hover:text-white'
                     : 'bg-[#f2b705] text-[#09111f] hover:bg-[#ffca2c]'
                 }`}
               >

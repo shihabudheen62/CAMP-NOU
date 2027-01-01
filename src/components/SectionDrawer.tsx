@@ -75,7 +75,7 @@ const MiniTicketCard: React.FC<{
   }, [item]);
 
   return (
-    <div className="overflow-hidden rounded-[22px] border border-white/18 bg-[#0e1a30]/78 shadow-[0_14px_38px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform hover:border-[#f2b705]/45">
+    <div className="overflow-hidden rounded-[22px] border border-white/18 bg-[#0e1a30]/92 shadow-[0_14px_38px_rgba(0,0,0,0.45)] transition-transform hover:border-[#f2b705]/45">
       {/* Blaugrana Pass Card Header */}
       <div
         className="flex items-center justify-between px-4 py-2.5"
@@ -298,11 +298,11 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         type="button"
         aria-label="Close drawer"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050911]/50 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-[#050911]/70 transition-opacity"
       />
 
-      {/* Floating Rounded Glassmorphism Wallet & Directory Panel */}
-      <aside className="relative z-10 flex h-full w-full max-w-[430px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0a1324]/82 text-[#f4f6fa] shadow-[0_28px_80px_rgba(0,0,0,0.72)] backdrop-blur-2xl">
+      {/* Floating Rounded Wallet & Directory Panel */}
+      <aside className="relative z-10 flex h-full w-full max-w-[430px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0a1324]/96 text-[#f4f6fa] shadow-[0_28px_80px_rgba(0,0,0,0.72)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/12 px-5 py-4">
           <div className="flex items-center gap-3">

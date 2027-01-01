@@ -196,7 +196,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-5 top-5 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0b1528]/60 text-white shadow-lg backdrop-blur-xl transition-colors hover:bg-white/18"
+          className="absolute right-5 top-5 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0b1528]/90 text-white shadow-lg transition-colors hover:bg-[#17284a]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -461,7 +461,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           <button
             type="button"
             onClick={handleRelease}
-            className="rounded-full border border-white/22 bg-[#0b1528]/65 px-5 py-2.5 text-xs font-medium text-[#d8e3f2] shadow-lg backdrop-blur-xl transition-colors hover:bg-white/16 hover:text-white"
+            className="rounded-full border border-white/22 bg-[#0b1528]/90 px-5 py-2.5 text-xs font-medium text-[#d8e3f2] shadow-lg transition-colors hover:bg-[#17284a] hover:text-white"
           >
             Release seat
           </button>
@@ -492,12 +492,12 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         type="button"
         aria-label="Close ticket modal"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050912]/52 backdrop-blur-md transition-opacity"
+        className="absolute inset-0 bg-[#050912]/74 transition-opacity"
       />
 
-      {/* Modern Glassmorphic Frame holding the cropped Spotify Camp Nou Pass Card */}
+      {/* Modern Framed Container holding the cropped Spotify Camp Nou Pass Card */}
       <div
-        className="relative z-10 w-full max-w-[660px] rounded-[28px] border border-white/24 bg-[#0b1528]/58 p-3 shadow-[0_32px_90px_rgba(0,0,0,0.68)] backdrop-blur-2xl sm:p-4"
+        className="relative z-10 w-full max-w-[660px] rounded-[28px] border border-white/24 bg-[#0b1528]/95 p-3 shadow-[0_32px_90px_rgba(0,0,0,0.72)] sm:p-4"
         style={{
           animation: 'modalPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}
@@ -507,7 +507,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute -right-2 -top-2 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0b1526]/85 text-[#dce6f5] shadow-lg backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white"
+          className="absolute -right-2 -top-2 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0b1526]/95 text-[#dce6f5] shadow-lg transition-colors hover:bg-[#1a2b4c] hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -700,7 +700,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                     type="button"
                     onClick={handleScanQr}
                     disabled={scanState === 'scanning'}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/22 bg-white/10 px-4 py-2.5 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:opacity-60 sm:flex-none"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/22 bg-white/12 px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-60 sm:flex-none"
                   >
                     <ScanLine className="h-4 w-4 text-[#f2b705]" />
                     <span>{scanState === 'scanning' ? 'Scanning...' : 'Scan QR'}</span>
@@ -722,7 +722,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
               <button
                 type="button"
                 onClick={handleRelease}
-                className="rounded-full border border-white/20 bg-white/8 px-4 py-2.5 text-xs font-medium text-[#d4dfee] backdrop-blur-md transition-colors hover:bg-white/16 hover:text-white"
+                className="rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-medium text-[#d4dfee] transition-colors hover:bg-white/18 hover:text-white"
               >
                 Release seat
               </button>
@@ -731,7 +731,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full border border-white/22 bg-white/10 px-4 py-2.5 font-display text-base font-semibold tracking-[0.06em] text-white backdrop-blur-md transition-colors hover:bg-white/18"
+                  className="rounded-full border border-white/22 bg-white/12 px-4 py-2.5 font-display text-base font-semibold tracking-[0.06em] text-white transition-colors hover:bg-white/20"
                 >
                   BACK TO STADIUM
                 </button>

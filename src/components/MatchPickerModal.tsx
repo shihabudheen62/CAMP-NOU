@@ -47,11 +47,11 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
         type="button"
         aria-label="Close match picker"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050912]/58 backdrop-blur-md transition-opacity"
+        className="absolute inset-0 bg-[#050912]/74 transition-opacity"
       />
 
       <div
-        className="relative z-10 flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0b1528]/82 text-[#f4f6fa] shadow-[0_32px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+        className="relative z-10 flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0b1528]/96 text-[#f4f6fa] shadow-[0_32px_90px_rgba(0,0,0,0.72)]"
         style={{
           animation: 'modalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}

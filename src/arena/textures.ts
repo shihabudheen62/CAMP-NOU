@@ -1077,114 +1077,7 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
   ctx.fillStyle = 'rgba(245, 250, 255, 0.88)';
   ctx.fillRect(0, h - 10, w, 10);
 
-  // Iconic FC Barcelona Shield Crest drawn cleanly beside the white FUTUR CAMP NOU canopy title
-  const drawBarcaCrest = (cx: number, cy: number, size: number) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    const hw = size * 0.46;
-    const hh = size * 0.5;
-
-    const traceShield = () => {
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.86, -hh * 0.84);
-      ctx.quadraticCurveTo(0, -hh * 1.04, hw * 0.86, -hh * 0.84);
-      ctx.lineTo(hw, -hh * 0.34);
-      ctx.quadraticCurveTo(hw * 0.94, hh * 0.42, 0, hh);
-      ctx.quadraticCurveTo(-hw * 0.94, hh * 0.42, -hw, -hh * 0.34);
-      ctx.closePath();
-    };
-
-    // Subtle drop shadow behind the crest
-    ctx.save();
-    ctx.shadowColor = 'rgba(4, 14, 46, 0.72)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 5;
-    traceShield();
-    ctx.fillStyle = '#f2c12e';
-    ctx.fill();
-    ctx.restore();
-
-    // Clip interior shield heraldry
-    ctx.save();
-    traceShield();
-    ctx.clip();
-
-    // Top-left: St. George red cross on white
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-hw, -hh, hw, hh * 0.92);
-    ctx.fillStyle = '#cc1936';
-    ctx.fillRect(-hw * 0.62, -hh, hw * 0.24, hh * 0.92);
-    ctx.fillRect(-hw, -hh * 0.62, hw, hh * 0.24);
-
-    // Top-right: Catalan Senyera gold & crimson vertical stripes
-    ctx.fillStyle = '#f2c12e';
-    ctx.fillRect(0, -hh, hw, hh * 0.92);
-    ctx.fillStyle = '#cc1936';
-    const senW = hw / 7;
-    for (let k = 1; k < 7; k += 2) {
-      ctx.fillRect(k * senW, -hh, senW, hh * 0.92);
-    }
-
-    // Bottom half: iconic FC Barcelona Blaugrana stripes
-    const stripes = 7;
-    const sw = (hw * 2) / stripes;
-    for (let k = 0; k < stripes; k++) {
-      ctx.fillStyle = k % 2 === 0 ? '#0d3b9c' : '#a8173a';
-      ctx.fillRect(-hw + k * sw, hh * 0.04, sw + 1, hh);
-    }
-
-    // Center golden horizontal FCB banner ribbon
-    ctx.fillStyle = '#f2c12e';
-    ctx.fillRect(-hw, -hh * 0.14, hw * 2, hh * 0.28);
-    ctx.strokeStyle = '#091224';
-    ctx.lineWidth = Math.max(2, size * 0.018);
-    ctx.beginPath();
-    ctx.moveTo(-hw, -hh * 0.14);
-    ctx.lineTo(hw, -hh * 0.14);
-    ctx.moveTo(-hw, hh * 0.14);
-    ctx.lineTo(hw, hh * 0.14);
-    ctx.moveTo(0, -hh);
-    ctx.lineTo(0, -hh * 0.14);
-    ctx.stroke();
-
-    // Crisp FCB lettering inside gold banner
-    ctx.fillStyle = '#091224';
-    ctx.font = `900 ${Math.round(size * 0.19)}px "Arial Black", Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('FCB', 0, hh * 0.01);
-
-    // Classic golden football emblem at bottom center
-    const br = size * 0.14;
-    ctx.beginPath();
-    ctx.arc(0, hh * 0.48, br, 0, Math.PI * 2);
-    ctx.fillStyle = '#f4c73b';
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, size * 0.016);
-    ctx.strokeStyle = '#091224';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-br * 0.72, hh * 0.48 - br * 0.22);
-    ctx.quadraticCurveTo(0, hh * 0.48 - br * 0.55, br * 0.72, hh * 0.48 - br * 0.22);
-    ctx.moveTo(-br * 0.72, hh * 0.48 + br * 0.24);
-    ctx.quadraticCurveTo(0, hh * 0.48 + br * 0.56, br * 0.72, hh * 0.48 + br * 0.24);
-    ctx.stroke();
-
-    ctx.restore();
-
-    // Outer metallic gold shield rim
-    traceShield();
-    ctx.lineWidth = Math.max(4, size * 0.045);
-    ctx.strokeStyle = '#f2c12e';
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1.5, size * 0.015);
-    ctx.strokeStyle = '#091224';
-    ctx.stroke();
-
-    ctx.restore();
-  };
-
-  // Crisp white Spotify soundwave emblem flanking the right side of the canopy title
+  // Crisp white Spotify soundwave emblem flanking the West end of the canopy
   const drawSpotifyCrest = (cx: number, cy: number, r: number) => {
     ctx.save();
     ctx.translate(cx, cy);
@@ -1217,7 +1110,7 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
 
   // 4-QUADRANT CANOPY BRANDING (aspect-compensated for the 4096x512 ring UV ratio -> zero stretching & ZERO overlap!):
   // - South (u=0.50) & North (u=0/1) long sides: bold crisp pure-white "FUTUR CAMP NOU"
-  // - East short end (u=0.25): large iconic FC Barcelona Shield Crest
+  // - East short end (u=0.25): official FC Barcelona PNG Crest
   // - West short end (u=0.75): large crisp white Spotify Logo
   const drawCanopyTitleOnly = (centerX: number) => {
     ctx.save();
@@ -1242,16 +1135,12 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.restore();
   };
 
-  const drawCanopyEndLogo = (centerX: number, logo: 'barca' | 'spotify') => {
+  const drawCanopySpotifyEnd = (centerX: number) => {
     ctx.save();
     ctx.translate(centerX, h * 0.50);
     ctx.rotate(Math.PI);
     ctx.scale(0.42, 1.0);
-    if (logo === 'barca') {
-      drawBarcaCrest(0, 0, 325);
-    } else {
-      drawSpotifyCrest(0, 0, 145);
-    }
+    drawSpotifyCrest(0, 0, 145);
     ctx.restore();
   };
 
@@ -1260,9 +1149,8 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
   drawCanopyTitleOnly(0);
   drawCanopyTitleOnly(w);
 
-  // Opposite East & West short ends: FC Barcelona crest on East, Spotify logo on West
-  drawCanopyEndLogo(w * 0.25, 'barca');
-  drawCanopyEndLogo(w * 0.75, 'spotify');
+  // West short end: Spotify logo
+  drawCanopySpotifyEnd(w * 0.75);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1270,6 +1158,36 @@ export function createRoofOuterTexture(maxAnisotropy: number): THREE.CanvasTextu
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
+
+  // East short end: Official FC Barcelona PNG crest composited cleanly as soon as image decodes
+  let drawn = false;
+  const drawCanopyBarcaImage = (img: HTMLImageElement) => {
+    if (drawn) return;
+    drawn = true;
+    ctx.save();
+    ctx.translate(w * 0.25, h * 0.50);
+    ctx.rotate(Math.PI);
+    ctx.scale(0.42, 1.0);
+    ctx.shadowColor = 'rgba(4, 14, 46, 0.72)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 5;
+    const logoH = 340;
+    const aspect =
+      img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 960 / 974;
+    const logoW = logoH * aspect;
+    ctx.drawImage(img, -logoW / 2, -logoH / 2, logoW, logoH);
+    ctx.restore();
+    tex.needsUpdate = true;
+  };
+
+  const crestImg = new Image();
+  crestImg.decoding = 'async';
+  crestImg.onload = () => drawCanopyBarcaImage(crestImg);
+  crestImg.src = '/assets/aistudio/image_91764afd.png';
+  if (crestImg.complete && crestImg.naturalWidth > 0) {
+    drawCanopyBarcaImage(crestImg);
+  }
+
   return tex;
 }
 

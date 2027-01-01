@@ -1,56 +1,15 @@
 import React from 'react';
 
-/** Crisp FC Barcelona crest shield SVG. */
+export const BARCA_CREST_SRC = '/assets/aistudio/image_91764afd.png';
+
+/** Official FC Barcelona transparent PNG crest logo. */
 export const BarcaCrest: React.FC<{ className?: string }> = ({ className = 'h-7 w-7' }) => (
-  <svg viewBox="0 0 40 42" className={className} aria-label="FC Barcelona crest">
-    <path
-      d="M5 4.5 L12.5 2.5 L20 5.5 L27.5 2.5 L35 4.5 C36.2 8 36 12 34.6 15.2 C37.2 19.5 36.2 28 31.8 33.4 C27.8 38.2 22.8 40 20 41 C17.2 40 12.2 38.2 8.2 33.4 C3.8 28 2.8 19.5 5.4 15.2 C4 12 3.8 8 5 4.5Z"
-      fill="#0b1020"
-      stroke="#f2c41a"
-      strokeWidth="1.6"
-    />
-    <clipPath id="barcaCrestClip">
-      <path d="M7.2 6.5 L12.8 5 L20 7.6 L27.2 5 L32.8 6.5 C33.8 9.2 33.4 12.4 32.1 15.2 C34.5 19.2 33.5 26.8 29.8 31.6 C26.6 35.6 22.4 37.3 20 38.1 C17.6 37.3 13.4 35.6 10.2 31.6 C6.5 26.8 5.5 19.2 7.9 15.2 C6.6 12.4 6.2 9.2 7.2 6.5Z" />
-    </clipPath>
-    <g clipPath="url(#barcaCrestClip)">
-      {/* St. George cross */}
-      <rect x="4" y="4" width="16" height="14" fill="#ffffff" />
-      <rect x="10.2" y="4" width="3.4" height="14" fill="#c8102e" />
-      <rect x="4" y="9.5" width="16" height="3.2" fill="#c8102e" />
-      {/* Catalan Senyera */}
-      <rect x="20" y="4" width="16" height="14" fill="#f5c41a" />
-      <rect x="22" y="4" width="2.2" height="14" fill="#c8102e" />
-      <rect x="26.2" y="4" width="2.2" height="14" fill="#c8102e" />
-      <rect x="30.4" y="4" width="2.2" height="14" fill="#c8102e" />
-      {/* Blaugrana stripes */}
-      <rect x="4" y="22.5" width="32" height="17" fill="#004d98" />
-      <rect x="9.5" y="22.5" width="4.2" height="17" fill="#a50044" />
-      <rect x="17.9" y="22.5" width="4.2" height="17" fill="#a50044" />
-      <rect x="26.3" y="22.5" width="4.2" height="17" fill="#a50044" />
-      {/* Center gold band */}
-      <rect x="4" y="17.5" width="32" height="5.2" fill="#f5c41a" />
-      {/* Classic football */}
-      <circle cx="20" cy="30.2" r="4.8" fill="#f5c41a" stroke="#182236" strokeWidth="1" />
-      <path
-        d="M16.2 28.4 Q20 30.2 23.8 28.4 M16.4 32.1 Q20 30.2 23.6 32.1 M20 25.4 L20 35"
-        stroke="#182236"
-        strokeWidth="0.7"
-        fill="none"
-      />
-    </g>
-    <text
-      x="20"
-      y="21.4"
-      textAnchor="middle"
-      fontSize="4.6"
-      fontWeight="800"
-      fill="#0d1324"
-      fontFamily="DM Sans, sans-serif"
-      letterSpacing="0.5"
-    >
-      FCB
-    </text>
-  </svg>
+  <img
+    src={BARCA_CREST_SRC}
+    alt="FC Barcelona crest"
+    draggable={false}
+    className={`select-none object-contain ${className}`}
+  />
 );
 
 /** Crisp Spotify acoustic sound-wave circular emblem. */

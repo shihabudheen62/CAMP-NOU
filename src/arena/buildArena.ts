@@ -470,20 +470,31 @@ export function buildArena(
   ledTexUpper.offset.x = 0.45;
   const boardTex = track(createPerimeterBoardTexture(maxAniso));
   const facadeTex = track(createFacadeTexture(maxAniso));
-  const dayFacadeTex = track(createDayFacadeTexture(maxAniso));
   const soffitTex = track(createCampNouSoffitTexture(maxAniso));
-  const daySoffitTex = track(createDayCampNouSoffitTexture(maxAniso));
   const plazaRaysTex = track(createPlazaRaysTexture(maxAniso));
   const groundTex = track(createBarcelonaGroundTexture(maxAniso));
-  const dayGroundTex = track(createDayBarcelonaGroundTexture(maxAniso));
   const groundAlphaTex = track(createGroundAlphaTexture());
   const cityWinTex = track(createCityWindowTexture());
-  const dayCityWinTex = track(createDayCityWindowTexture());
   const towerWinTex = track(createTowerWindowTexture());
-  const dayTowerWinTex = track(createDayTowerWindowTexture());
   const poolTex = track(createLightPoolTexture());
   const vipCounterWallTex = track(createVipCounterWallTexture(maxAniso));
   const vipFasciaSignTex = track(createVipFasciaSignTexture(maxAniso));
+
+  // Lazy Day-mode procedural textures (created once on first switch to Day mode for instant Night startup)
+  let dayFacadeTex: THREE.CanvasTexture | null = null;
+  let daySoffitTex: THREE.CanvasTexture | null = null;
+  let dayGroundTex: THREE.CanvasTexture | null = null;
+  let dayCityWinTex: THREE.CanvasTexture | null = null;
+  let dayTowerWinTex: THREE.CanvasTexture | null = null;
+  let dayRoofInnerTex: THREE.CanvasTexture | null = null;
+  const ensureDayTextures = () => {
+    if (!dayFacadeTex) dayFacadeTex = track(createDayFacadeTexture(maxAniso));
+    if (!daySoffitTex) daySoffitTex = track(createDayCampNouSoffitTexture(maxAniso));
+    if (!dayGroundTex) dayGroundTex = track(createDayBarcelonaGroundTexture(maxAniso));
+    if (!dayCityWinTex) dayCityWinTex = track(createDayCityWindowTexture());
+    if (!dayTowerWinTex) dayTowerWinTex = track(createDayTowerWindowTexture());
+    if (!dayRoofInnerTex) dayRoofInnerTex = track(createDayRoofInnerTexture(maxAniso));
+  };
 
   // =========================================================
   // 0. MATCH-TIME-SYNCED 360° BARCELONA SKY DOME (NIGHT / TWILIGHT / DUSK)
@@ -2896,7 +2907,6 @@ export function buildArena(
 
   const roofOuterTex = track(createRoofOuterTexture(maxAniso));
   const roofInnerTex = track(createRoofInnerTexture(maxAniso));
-  const dayRoofInnerTex = track(createDayRoofInnerTexture(maxAniso));
   const blaugranaRimTex = track(createBlaugranaRimTexture(maxAniso));
 
   // Permanent blue outer roof collar bridging the 3rd-tier floodlight rim to the outer rim
@@ -3458,6 +3468,8 @@ export function buildArena(
     const useDayMaps = df >= 0.45;
     if (useDayMaps !== appliedDayMaps) {
       appliedDayMaps = useDayMaps;
+      if (useDayMaps) ensureDayTextures();
+
       groundMat.map = useDayMaps ? dayGroundTex : groundTex;
       groundMat.needsUpdate = true;
 

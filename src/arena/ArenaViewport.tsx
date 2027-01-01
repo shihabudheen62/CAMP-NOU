@@ -8,6 +8,7 @@ import {
   SeatRecord,
   TIER_CONFIGS,
   ViewMode,
+  getRoundedRectPerimeter,
   getSeatWorldPosition,
   sampleRoundedRect,
 } from './arenaData';
@@ -68,6 +69,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [isSceneReady, setIsSceneReady] = useState(false);
 
   // Refs synced from React props so the WebGL scene is built strictly once
   const viewModeRef = useRef<ViewMode>(viewMode);
@@ -128,136 +130,166 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
-    // Software WebGL probe (used strictly for rendering cost / pacing)
-    const isSoftwareGl = (() => {
+    let disposed = false;
+    let bootRafId = 0;
+    let cleanupScene: (() => void) | null = null;
+
+    // Yield 1 animation frame so the initial UI & loading screen paint immediately before WebGL builds
+    bootRafId = requestAnimationFrame(() => {
+      if (disposed) return;
+
+      // Software WebGL probe (used strictly for rendering cost / pacing)
+      const isSoftwareGl = (() => {
+        try {
+          const probeCanvas = document.createElement('canvas');
+          const gl = probeCanvas.getContext('webgl2');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return true;
+        }
+      })();
+
+      let renderer: THREE.WebGLRenderer;
       try {
-        const probeCanvas = document.createElement('canvas');
-        const gl = probeCanvas.getContext('webgl2');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: 'high-performance',
+        });
       } catch {
-        return true;
+        setWebglError('WebGL is not available in this browser environment.');
+        return;
       }
-    })();
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
-      });
-    } catch {
-      setWebglError('WebGL is not available in this browser environment.');
-      return;
-    }
+      const width = Math.max(container.clientWidth || window.innerWidth || 1, 1);
+      const height = Math.max(container.clientHeight || window.innerHeight || 1, 1);
 
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.94;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.domElement.style.touchAction = 'none';
+      container.appendChild(renderer.domElement);
 
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.domElement.style.touchAction = 'none';
-    container.appendChild(renderer.domElement);
+      let contextLost = false;
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        contextLost = true;
+      };
+      const onContextRestored = () => {
+        contextLost = false;
+        if (!disposed) {
+          lastTime = performance.now();
+          frameId = requestAnimationFrame(tick);
+        }
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+      // Scene, Fog & Luminous Floodlit Mediterranean Night / Match-Time Sky
+      const scene = new THREE.Scene();
+      const bgColor = new THREE.Color(0x0b1426);
+      scene.background = bgColor;
+      const fog = new THREE.FogExp2(0x0b1426, 0.00105);
+      scene.fog = fog;
 
-    // Scene, Fog & Luminous Floodlit Mediterranean Night / Match-Time Sky
-    const scene = new THREE.Scene();
-    const bgColor = new THREE.Color(0x0b1426);
-    scene.background = bgColor;
-    const fog = new THREE.FogExp2(0x0b1426, 0.00105);
-    scene.fog = fog;
+      // Procedural Studio Environment Reflection (properly dispose temporary RoomEnvironment)
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+      scene.environment = envTex;
+      roomEnv.dispose();
+      pmrem.dispose();
 
-    // Procedural Studio Environment Reflection
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    pmrem.dispose();
+      // Camera (automatically zoomed out cleanly on mobile/portrait aspect ratios)
+      const initialAspect = width / Math.max(height, 1);
+      let currentOverviewPos = getOverviewCamPos(initialAspect);
+      const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.82, 1550);
+      camera.position.copy(currentOverviewPos);
 
-    // Camera (automatically zoomed out cleanly on mobile/portrait aspect ratios)
-    const initialAspect = width / Math.max(height, 1);
-    let currentOverviewPos = getOverviewCamPos(initialAspect);
-    const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.82, 1550);
-    camera.position.copy(currentOverviewPos);
+      // OrbitControls (enabled strictly in overview mode)
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 72;
+      controls.maxDistance = initialAspect < 1.15 ? 380 : 285;
+      controls.minPolarAngle = 0.2;
+      controls.maxPolarAngle = Math.PI / 2 - 0.08;
+      controls.target.copy(OVERVIEW_TARGET);
+      controls.enablePan = false;
+      controls.update();
 
-    // OrbitControls (enabled strictly in overview mode)
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.06;
-    controls.minDistance = 72;
-    controls.maxDistance = initialAspect < 1.15 ? 380 : 285;
-    controls.minPolarAngle = 0.2;
-    controls.maxPolarAngle = Math.PI / 2 - 0.08;
-    controls.target.copy(OVERVIEW_TARGET);
-    controls.enablePan = false;
-    controls.update();
+      // Balanced, atmospheric Mediterranean stadium night floodlight rig (rich details, zero over-brightness)
+      const hemiLight = new THREE.HemisphereLight(0xc2d8f8, 0x162134, 0.78);
+      scene.add(hemiLight);
 
-    // Balanced, atmospheric Mediterranean stadium night floodlight rig (rich details, zero over-brightness)
-    const hemiLight = new THREE.HemisphereLight(0xc2d8f8, 0x162134, 0.78);
-    scene.add(hemiLight);
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.12);
+      keyLight.position.set(55, 96, 48);
+      keyLight.castShadow = !isSoftwareGl;
+      if (keyLight.castShadow) {
+        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.camera.left = -115;
+        keyLight.shadow.camera.right = 115;
+        keyLight.shadow.camera.top = 115;
+        keyLight.shadow.camera.bottom = -115;
+        keyLight.shadow.bias = -0.0006;
+        keyLight.shadow.normalBias = 0.03;
+      }
+      scene.add(keyLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.12);
-    keyLight.position.set(55, 96, 48);
-    keyLight.castShadow = !isSoftwareGl;
-    if (keyLight.castShadow) {
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.left = -115;
-      keyLight.shadow.camera.right = 115;
-      keyLight.shadow.camera.top = 115;
-      keyLight.shadow.camera.bottom = -115;
-      keyLight.shadow.bias = -0.0006;
-      keyLight.shadow.normalBias = 0.03;
-    }
-    scene.add(keyLight);
+      // Cool night skyline rim light
+      const rimLight = new THREE.DirectionalLight(0x7ea8eb, 0.48);
+      rimLight.position.set(-70, 56, -85);
+      scene.add(rimLight);
 
-    // Cool night skyline rim light
-    const rimLight = new THREE.DirectionalLight(0x7ea8eb, 0.48);
-    rimLight.position.set(-70, 56, -85);
-    scene.add(rimLight);
+      // Soft camera-side exterior fill so Camp Nou facade & bowl stay crisp without washing out details
+      const exteriorFill = new THREE.DirectionalLight(0xaec8f0, 0.36);
+      exteriorFill.position.set(-60, 68, 120);
+      scene.add(exteriorFill);
 
-    // Soft camera-side exterior fill so Camp Nou facade & bowl stay crisp without washing out details
-    const exteriorFill = new THREE.DirectionalLight(0xaec8f0, 0.36);
-    exteriorFill.position.set(-60, 68, 120);
-    scene.add(exteriorFill);
+      // Crisp pitch floodlights illuminating the grass field under the night ring without glaring seats
+      const pitchLightLeft = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
+      pitchLightLeft.position.set(-24, 34, 0);
+      scene.add(pitchLightLeft);
 
-    // Crisp pitch floodlights illuminating the grass field under the night ring without glaring seats
-    const pitchLightLeft = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
-    pitchLightLeft.position.set(-24, 34, 0);
-    scene.add(pitchLightLeft);
+      const pitchLightRight = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
+      pitchLightRight.position.set(24, 34, 0);
+      scene.add(pitchLightRight);
 
-    const pitchLightRight = new THREE.PointLight(0xf2f7ff, 340, 185, 1.38);
-    pitchLightRight.position.set(24, 34, 0);
-    scene.add(pitchLightRight);
+      // Subtle warm concourse bounce illuminating upper tiers & seating colors cleanly
+      const bowlGlowNorth = new THREE.PointLight(0xf5c47a, 145, 138, 1.48);
+      bowlGlowNorth.position.set(0, 22, -38);
+      scene.add(bowlGlowNorth);
 
-    // Subtle warm concourse bounce illuminating upper tiers & seating colors cleanly
-    const bowlGlowNorth = new THREE.PointLight(0xf5c47a, 145, 138, 1.48);
-    bowlGlowNorth.position.set(0, 22, -38);
-    scene.add(bowlGlowNorth);
+      const bowlGlowSouth = new THREE.PointLight(0xf5c47a, 135, 138, 1.48);
+      bowlGlowSouth.position.set(0, 22, 38);
+      scene.add(bowlGlowSouth);
 
-    const bowlGlowSouth = new THREE.PointLight(0xf5c47a, 135, 138, 1.48);
-    bowlGlowSouth.position.set(0, 22, 38);
-    scene.add(bowlGlowSouth);
-
-    // Build Camp Nou
-    const arena: BuiltArena = buildArena(renderer, isSoftwareGl);
-    scene.add(arena.root);
-
-    // Pre-compile shaders once on GPU devices
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+      // Build Camp Nou
+      let arena: BuiltArena;
+      try {
+        arena = buildArena(renderer, isSoftwareGl);
+      } catch (err) {
+        console.error('Failed to build 3D Camp Nou scene:', err);
+        envTex.dispose();
+        renderer.dispose();
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+        setWebglError('Could not initialize the 3D stadium scene. Please reload.');
+        return;
+      }
+      scene.add(arena.root);
 
     // Active section interactive seats
     let interactiveSeats: InteractiveSeatMesh[] = [];
@@ -281,23 +313,21 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     let seatEyePos = new THREE.Vector3();
     let seatTargetFov = 58;
 
-    // Draggable / pannable Section Seat-Picker state (works smoothly on desktop & mobile!)
-    let sectionCenter = new THREE.Vector3();
-    let sectionNormal = new THREE.Vector3(0, 0, 1);
-    let sectionTangent = new THREE.Vector3(1, 0, 0);
+    // Curve-following, section-locked 4-way Section Seat-Picker state (desktop & mobile)
     let sectionBaseDist = 20;
     let sectionDistScale = 1.0;
     let sectionTargetDistScale = 1.0;
-    let sectionPanU = 0; // left <-> right across seats
-    let sectionPanV = 0; // down <-> up across rows (negative = lower row, positive = upper row)
-    let sectionTargetPanU = 0;
-    let sectionTargetPanV = 0;
-    let sectionMaxPanU = 14;
-    let sectionMaxPanV = 6;
+    let sectionS = 0.1; // current perimeter s strictly inside active section
+    let sectionRow = 5; // current row strictly inside [1, sec.rowCount]
+    let sectionTargetS = 0.1;
+    let sectionTargetRow = 5;
     let sectionBaseFov = 48;
 
-    // Pointer tracking
+    // Pointer & multi-touch pinch tracking
+    const activePointers = new Map<number, { x: number; y: number }>();
     let isPointerDown = false;
+    let isPinching = false;
+    let lastPinchDist = 0;
     let dragDistance = 0;
     let lastPointerX = 0;
     let lastPointerY = 0;
@@ -326,33 +356,91 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     };
     controls.addEventListener('start', onOrbitStart);
 
+    // Exact section-locked pan bounds (every seat reachable on mobile & desktop, never crosses into neighboring sections or tiers)
+    const getSectionPanBounds = (sec: ArenaSection, distScale: number) => {
+      const t = TIER_CONFIGS[sec.tier];
+      const span = sec.sEnd - sec.sStart;
+      const usableStart = sec.sStart + 0.0495 * span;
+      const usableEnd = sec.sEnd - 0.0495 * span;
+      const sMid = (usableStart + usableEnd) * 0.5;
+
+      const midRow = (t.rows + 1) * 0.5;
+      const midOffset = t.innerOffset + (midRow - 1 + 0.5) * t.rowDepth;
+      const perim = getRoundedRectPerimeter(midOffset);
+      const secHalfWidthMeters = ((usableEnd - usableStart) * 0.5) * perim;
+
+      const activeDist = sectionBaseDist * distScale;
+      const visHalfV = activeDist * Math.tan(THREE.MathUtils.degToRad(sectionBaseFov * 0.5));
+      const visHalfU = visHalfV * camera.aspect;
+
+      // Ensure narrow mobile screens & zoomed views can bring edge seats comfortably into view,
+      // while hard-stopping strictly inside this section's seat edges so neighbors are never entered
+      const neededForViewport = Math.max(0, secHalfWidthMeters - visHalfU * 0.55);
+      const maxPanMeters = Math.min(
+        secHalfWidthMeters * 0.94,
+        Math.max(neededForViewport, secHalfWidthMeters * 0.48)
+      );
+      const sHalfPan = maxPanMeters / Math.max(perim, 1);
+
+      return {
+        sMin: Math.max(usableStart, sMid - sHalfPan),
+        sMax: Math.min(usableEnd, sMid + sHalfPan),
+        rowMin: 1,
+        rowMax: Math.max(1, t.rows),
+        perim,
+        visHalfV,
+      };
+    };
+
+    const evaluateSectionCamera = (
+      sec: ArenaSection,
+      sVal: number,
+      rowVal: number,
+      distScale: number,
+      outPos: THREE.Vector3,
+      outTarget: THREE.Vector3
+    ) => {
+      const t = TIER_CONFIGS[sec.tier];
+      const offset = t.innerOffset + (rowVal - 1 + 0.5) * t.rowDepth;
+      const targetY = t.baseY + (rowVal - 1) * t.rowRise + 0.6;
+      const p = sampleRoundedRect(offset, sVal);
+
+      const activeDist = sectionBaseDist * distScale;
+      const camElev = sec.tier === 'vip' ? 0.9 : sec.tier === 'upper' ? 2.0 : 1.45;
+
+      outTarget.set(p.x, targetY, p.z);
+      outPos.set(
+        p.x - p.nx * activeDist,
+        targetY + camElev,
+        p.z - p.nz * activeDist
+      );
+    };
+
     // Compute camera goal pose for each mode
     const computeSectionViewPose = (sec: ArenaSection) => {
       const t = TIER_CONFIGS[sec.tier];
-      const sMid = (sec.sStart + sec.sEnd) / 2;
-      const midRowOffset = t.innerOffset + t.rows * t.rowDepth * 0.5;
-      const midY = t.baseY + (t.rows - 1) * t.rowRise * 0.5 + 0.65;
-      const seatCenter = sampleRoundedRect(midRowOffset, sMid);
+      const sMid = (sec.sStart + sec.sEnd) * 0.5;
+      const midRow = (t.rows + 1) * 0.5;
 
-      // Pull back slightly on portrait/mobile screens so more seats & rows fit cleanly
+      // Balanced distance on portrait/mobile screens so seats stay large & easy to tap while panning 4 ways
       const baseDist =
-        sec.tier === 'vip' ? 12.2 : sec.tier === 'upper' ? 28 : sec.tier === 'club' ? 22 : 17.5;
-      const distInward = camera.aspect < 1.15 ? baseDist * 1.28 : baseDist;
-      const fov = camera.aspect < 1.15 ? 54 : sec.tier === 'vip' ? 46 : 48;
+        sec.tier === 'vip' ? 12.2 : sec.tier === 'upper' ? 26.5 : sec.tier === 'club' ? 21.5 : 17.5;
+      const distInward = camera.aspect < 1.15 ? baseDist * 1.18 : baseDist;
+      const fov = camera.aspect < 1.15 ? 52 : sec.tier === 'vip' ? 46 : 48;
 
-      const camX = seatCenter.x - seatCenter.nx * distInward;
-      const camZ = seatCenter.z - seatCenter.nz * distInward;
-      const camY = sec.tier === 'vip' ? midY + 0.85 : midY + 1.2;
+      const prevBaseDist = sectionBaseDist;
+      sectionBaseDist = distInward;
+      const pos = new THREE.Vector3();
+      const target = new THREE.Vector3();
+      evaluateSectionCamera(sec, sMid, midRow, 1.0, pos, target);
+      sectionBaseDist = prevBaseDist;
 
       return {
-        center: new THREE.Vector3(seatCenter.x, midY, seatCenter.z),
-        normal: new THREE.Vector3(seatCenter.nx, 0, seatCenter.nz).normalize(),
-        tangent: new THREE.Vector3(seatCenter.tx, 0, seatCenter.tz).normalize(),
+        sMid,
+        midRow,
         distInward,
-        halfHeight: Math.max(3.5, (t.rows * t.rowRise) * 0.95),
-        halfWidth: Math.max(8, sec.seatsPerRow * 0.65),
-        pos: new THREE.Vector3(camX, camY, camZ),
-        target: new THREE.Vector3(seatCenter.x, midY, seatCenter.z),
+        pos,
+        target,
         fov,
       };
     };
@@ -399,19 +487,13 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         const sec = ARENA_SECTIONS.find((s) => s.id === secId);
         if (sec) {
           const pose = computeSectionViewPose(sec);
-          sectionCenter.copy(pose.center);
-          sectionNormal.copy(pose.normal);
-          sectionTangent.copy(pose.tangent);
           sectionBaseDist = pose.distInward;
           sectionDistScale = 1.0;
           sectionTargetDistScale = 1.0;
-          sectionPanU = 0;
-          sectionPanV = 0;
-          sectionTargetPanU = 0;
-          sectionTargetPanV = 0;
-          // Generous drag bounds so users can effortlessly pan to outer seats, top row & front row (and peek into neighbors!)
-          sectionMaxPanU = pose.halfWidth + 5;
-          sectionMaxPanV = pose.halfHeight + 4.5;
+          sectionS = pose.sMid;
+          sectionRow = pose.midRow;
+          sectionTargetS = pose.sMid;
+          sectionTargetRow = pose.midRow;
           sectionBaseFov = pose.fov;
           goalPos.copy(pose.pos);
           goalTarget.copy(pose.target);
@@ -620,7 +702,16 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     };
 
     const onPointerDown = (ev: PointerEvent) => {
+      activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (activePointers.size === 2) {
+        isPinching = true;
+        dragDistance = 999; // suppress accidental seat click after pinch
+        const pts = Array.from(activePointers.values());
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        return;
+      }
       isPointerDown = true;
+      isPinching = false;
       dragDistance = 0;
       lastPointerX = ev.clientX;
       lastPointerY = ev.clientY;
@@ -630,6 +721,36 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     };
 
     const onPointerMove = (ev: PointerEvent) => {
+      if (activePointers.has(ev.pointerId)) {
+        activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+
+      // Smooth 2-finger pinch-to-zoom on mobile touchscreens in section & seat view
+      if (isPinching && activePointers.size >= 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (lastPinchDist > 10 && dist > 10) {
+          const ratio = lastPinchDist / dist;
+          if (viewModeRef.current === 'section' && !isTransitioning) {
+            sectionTargetDistScale = THREE.MathUtils.clamp(
+              sectionTargetDistScale * ratio,
+              0.58,
+              1.65
+            );
+            const sec = ARENA_SECTIONS.find((s) => s.id === activeSectionIdRef.current);
+            if (sec) {
+              const bounds = getSectionPanBounds(sec, sectionTargetDistScale);
+              sectionTargetS = THREE.MathUtils.clamp(sectionTargetS, bounds.sMin, bounds.sMax);
+              sectionTargetRow = THREE.MathUtils.clamp(sectionTargetRow, bounds.rowMin, bounds.rowMax);
+            }
+          } else if (viewModeRef.current === 'seat' && !isTransitioning) {
+            seatTargetFov = THREE.MathUtils.clamp(seatTargetFov * ratio, 36, 74);
+          }
+        }
+        lastPinchDist = dist;
+        return;
+      }
+
       const dx = ev.clientX - lastPointerX;
       const dy = ev.clientY - lastPointerY;
       if (isPointerDown) {
@@ -647,23 +768,31 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
             0.52
           );
         } else if (viewModeRef.current === 'section' && !isTransitioning) {
-          // Silky drag-to-pan across rows (up/down) and seats (left/right) on desktop & mobile!
-          const viewH = Math.max(container.clientHeight || window.innerHeight, 320);
-          const panSpeed = ((sectionBaseDist * sectionDistScale) / viewH) * 1.15;
-          // Screen-left vector = (0, 1, 0) x forward(+sectionNormal); drag right moves camera target left
-          _v3A.set(0, 1, 0).cross(sectionNormal).normalize();
-          const tangentDir = _v3A.dot(sectionTangent) >= 0 ? 1 : -1;
-          sectionTargetPanU = THREE.MathUtils.clamp(
-            sectionTargetPanU + dx * panSpeed * tangentDir,
-            -sectionMaxPanU,
-            sectionMaxPanU
-          );
-          // Drag down (dy > 0) reveals higher rows; drag up (dy < 0) reveals lower rows
-          sectionTargetPanV = THREE.MathUtils.clamp(
-            sectionTargetPanV + dy * panSpeed,
-            -sectionMaxPanV,
-            sectionMaxPanV
-          );
+          // Silky 4-way curve-following drag strictly locked inside the selected section
+          const sec = ARENA_SECTIONS.find((s) => s.id === activeSectionIdRef.current);
+          if (sec) {
+            const t = TIER_CONFIGS[sec.tier];
+            const bounds = getSectionPanBounds(sec, sectionTargetDistScale);
+            const viewH = Math.max(container.clientHeight || window.innerHeight, 320);
+            const metersPerPx = (2 * bounds.visHalfV) / viewH;
+
+            // Drag right (dx > 0) reveals left seats (smaller s); drag left reveals right seats (larger s)
+            const deltaS = -(dx * metersPerPx * 1.05) / Math.max(bounds.perim, 1);
+            sectionTargetS = THREE.MathUtils.clamp(
+              sectionTargetS + deltaS,
+              bounds.sMin,
+              bounds.sMax
+            );
+
+            // Drag down (dy > 0) glides smoothly UP to the upper rows; drag up reveals front rows
+            const rowStepScreen = Math.max(t.rowRise, 0.42);
+            const deltaRow = (dy * metersPerPx * 1.12) / rowStepScreen;
+            sectionTargetRow = THREE.MathUtils.clamp(
+              sectionTargetRow + deltaRow,
+              bounds.rowMin,
+              bounds.rowMax
+            );
+          }
         }
       }
       lastPointerX = ev.clientX;
@@ -676,8 +805,35 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       }
     };
 
+    const onPointerCancel = (ev: PointerEvent) => {
+      activePointers.delete(ev.pointerId);
+      if (activePointers.size < 2) {
+        isPinching = false;
+        lastPinchDist = 0;
+      }
+      if (activePointers.size === 0) {
+        isPointerDown = false;
+      }
+    };
+
     const onPointerUp = (ev: PointerEvent) => {
-      const wasClick = dragDistance < 7;
+      activePointers.delete(ev.pointerId);
+      if (isPinching) {
+        if (activePointers.size < 2) {
+          isPinching = false;
+          lastPinchDist = 0;
+        }
+        if (activePointers.size === 1) {
+          const remaining = Array.from(activePointers.values())[0];
+          lastPointerX = remaining.x;
+          lastPointerY = remaining.y;
+        } else {
+          isPointerDown = false;
+        }
+        return;
+      }
+
+      const wasClick = dragDistance < 10;
       isPointerDown = false;
       if (viewModeRef.current === 'seat' || viewModeRef.current === 'section') {
         renderer.domElement.style.cursor = 'grab';
@@ -726,7 +882,9 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     };
 
     const onPointerLeave = () => {
+      activePointers.clear();
       isPointerDown = false;
+      isPinching = false;
       hoveredSectionId = null;
       hoveredSeatId = null;
       arena.updateSectionVisuals(null, activeSectionIdRef.current, viewModeRef.current === 'overview');
@@ -740,18 +898,25 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         seatTargetFov = THREE.MathUtils.clamp(seatTargetFov + ev.deltaY * 0.025, 36, 74);
       } else if (viewModeRef.current === 'section') {
         ev.preventDefault();
-        // Wheel zoom inside section mode to inspect rows closer or view the whole block at once
+        // Wheel zoom inside section mode while keeping pan strictly locked to active section bounds
         sectionTargetDistScale = THREE.MathUtils.clamp(
           sectionTargetDistScale + ev.deltaY * 0.0012,
-          0.62,
-          1.75
+          0.58,
+          1.65
         );
+        const sec = ARENA_SECTIONS.find((s) => s.id === activeSectionIdRef.current);
+        if (sec) {
+          const bounds = getSectionPanBounds(sec, sectionTargetDistScale);
+          sectionTargetS = THREE.MathUtils.clamp(sectionTargetS, bounds.sMin, bounds.sMax);
+          sectionTargetRow = THREE.MathUtils.clamp(sectionTargetRow, bounds.rowMin, bounds.rowMax);
+        }
       }
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
@@ -771,15 +936,27 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       controls.maxDistance = aspect < 1.15 ? 380 : 285;
       if (viewModeRef.current === 'overview' && autoOrbitActive && !isTransitioning) {
         goalPos.copy(currentOverviewPos);
+      } else if (viewModeRef.current === 'section') {
+        const sec = ARENA_SECTIONS.find((s) => s.id === activeSectionIdRef.current);
+        if (sec) {
+          const bounds = getSectionPanBounds(sec, sectionTargetDistScale);
+          sectionTargetS = THREE.MathUtils.clamp(sectionTargetS, bounds.sMin, bounds.sMax);
+          sectionTargetRow = THREE.MathUtils.clamp(sectionTargetRow, bounds.rowMin, bounds.rowMax);
+        }
       }
     };
     window.addEventListener('resize', onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => onResize())
+        : null;
+    resizeObserver?.observe(container);
 
     // Animation loop (paced via afterDraw on software WebGL)
     let frameId = 0;
-    let disposed = false;
     let lastTime = performance.now();
     let elapsedSec = 0;
+    let firstFrameSignaled = false;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -790,7 +967,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
-        if (disposed) {
+        if (disposed || contextLost) {
           if (sync) gl.deleteSync(sync);
           return;
         }
@@ -806,7 +983,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     }
 
     function tick() {
-      if (disposed) return;
+      if (disposed || contextLost) return;
       const now = performance.now();
       const dt = Math.min((now - lastTime) / 1000, 0.08);
       lastTime = now;
@@ -841,7 +1018,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         }
 
         const dist = camera.position.distanceTo(goalPos);
-        if (dist < 0.06 && Math.abs(camera.fov - goalFov) < 0.15) {
+        if (dist < 0.22 && Math.abs(camera.fov - goalFov) < 0.2) {
           camera.position.copy(goalPos);
           camera.fov = goalFov;
           camera.updateProjectionMatrix();
@@ -867,9 +1044,9 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         }
         controls.update();
       } else if (mode === 'section') {
-        // Silky damped drag-to-pan across rows (up/down) & seats (left/right) + zoom inside the section
-        sectionPanU = THREE.MathUtils.damp(sectionPanU, sectionTargetPanU, 9.5, dt);
-        sectionPanV = THREE.MathUtils.damp(sectionPanV, sectionTargetPanV, 9.5, dt);
+        // Silky damped 4-way curve-following pan strictly locked to active section seats
+        sectionS = THREE.MathUtils.damp(sectionS, sectionTargetS, 9.5, dt);
+        sectionRow = THREE.MathUtils.damp(sectionRow, sectionTargetRow, 9.5, dt);
         sectionDistScale = THREE.MathUtils.damp(sectionDistScale, sectionTargetDistScale, 8, dt);
 
         if (Math.abs(camera.fov - sectionBaseFov) > 0.04) {
@@ -877,17 +1054,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
           camera.updateProjectionMatrix();
         }
 
-        const activeDist = sectionBaseDist * sectionDistScale;
-        _v3A
-          .copy(sectionCenter)
-          .addScaledVector(sectionTangent, sectionPanU);
-        _v3A.y += sectionPanV;
-
-        camera.position
-          .copy(_v3A)
-          .addScaledVector(sectionNormal, -activeDist);
-        camera.position.y += 1.2;
-        camera.lookAt(_v3A);
+        const sec = ARENA_SECTIONS.find((s) => s.id === activeSectionIdRef.current);
+        if (sec) {
+          evaluateSectionCamera(sec, sectionS, sectionRow, sectionDistScale, _v3B, _v3A);
+          camera.position.copy(_v3B);
+          camera.lookAt(_v3A);
+        }
       } else if (mode === 'seat') {
         // Silky drag-to-look around from fixed seat position
         seatLookYawOffset = THREE.MathUtils.damp(seatLookYawOffset, seatTargetYawOffset, 10, dt);
@@ -907,24 +1079,31 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       fog.color.copy(arena.skyHorizonColor);
       renderer.render(scene, camera);
 
+      if (!firstFrameSignaled) {
+        firstFrameSignaled = true;
+        setIsSceneReady(true);
+      }
+
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     }
 
     tick();
 
-    return () => {
-      disposed = true;
+    cleanupScene = () => {
       cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
+      resizeObserver?.disconnect();
       controls.removeEventListener('start', onOrbitStart);
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', onResize);
       arena.dispose();
       envTex.dispose();
@@ -933,20 +1112,47 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(bootRafId);
+      cleanupScene?.();
+      cleanupScene = null;
+    };
   }, []);
 
   if (webglError) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#130c0b] px-6 text-center">
-        <div className="max-w-md space-y-2 border border-white/10 bg-[#1c1312] p-6">
-          <h2 className="font-display text-2xl font-bold tracking-wide text-[#f6efe9]">
+      <div className="flex h-full w-full items-center justify-center bg-[#0b1426] px-6 text-center">
+        <div className="max-w-md space-y-3 rounded-2xl border border-white/15 bg-[#121e36] p-6 shadow-2xl">
+          <h2 className="font-display text-2xl font-bold tracking-wide text-[#f4f6fa]">
             3D View Unavailable
           </h2>
-          <p className="text-sm text-[#c7b3ae]">{webglError}</p>
+          <p className="text-sm text-[#b9c8df]">{webglError}</p>
         </div>
       </div>
     );
   }
 
-  return <div ref={mountRef} className="h-full w-full" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={mountRef} className="h-full w-full" />
+      {!isSceneReady && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0b1426] transition-opacity duration-300">
+          <img
+            src="/assets/aistudio/image_91764afd.png"
+            alt="FC Barcelona crest"
+            className="h-14 w-14 object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+            draggable={false}
+          />
+          <div className="mt-4 h-6 w-6 animate-spin rounded-full border-2 border-[#f2b705]/25 border-t-[#f2b705]" />
+          <div className="mt-3 font-display text-lg font-bold tracking-[0.14em] text-[#eef3fb]">
+            SPOTIFY CAMP NOU
+          </div>
+          <div className="mt-1 text-xs text-[#9cb0cc]">Loading 3D Stadium…</div>
+        </div>
+      )}
+    </div>
+  );
 };

@@ -177,7 +177,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     const scene = new THREE.Scene();
     const bgColor = new THREE.Color(0x0b1426);
     scene.background = bgColor;
-    const fog = new THREE.FogExp2(0x0b1426, 0.00145);
+    const fog = new THREE.FogExp2(0x0b1426, 0.00105);
     scene.fog = fog;
 
     // Procedural Studio Environment Reflection
@@ -189,7 +189,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     // Camera (automatically zoomed out cleanly on mobile/portrait aspect ratios)
     const initialAspect = width / Math.max(height, 1);
     let currentOverviewPos = getOverviewCamPos(initialAspect);
-    const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.82, 720);
+    const camera = new THREE.PerspectiveCamera(44, initialAspect, 0.82, 1550);
     camera.position.copy(currentOverviewPos);
 
     // OrbitControls (enabled strictly in overview mode)
@@ -508,7 +508,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       bowlGlowSouth.intensity = 135 * nf;
 
       scene.environmentIntensity = 0.42 * nf + 0.34 * df;
-      fog.density = 0.00145 * nf + 0.00028 * df;
+      fog.density = 0.00102 * nf + 0.00042 * df;
       renderer.toneMappingExposure = 0.94 * nf + 0.86 * df;
     };
 

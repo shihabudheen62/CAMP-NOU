@@ -22,6 +22,7 @@ import {
   createDayCityWindowTexture,
   createDayFacadeTexture,
   createDayRoofInnerTexture,
+  createDayTowerWindowTexture,
   createFacadeTexture,
   createGoalNetTexture,
   createGroundAlphaTexture,
@@ -33,6 +34,7 @@ import {
   createPlazaRaysTexture,
   createRoofInnerTexture,
   createRoofOuterTexture,
+  createTowerWindowTexture,
   createVipCounterWallTexture,
   createVipFasciaSignTexture,
 } from './textures';
@@ -477,6 +479,8 @@ export function buildArena(
   const groundAlphaTex = track(createGroundAlphaTexture());
   const cityWinTex = track(createCityWindowTexture());
   const dayCityWinTex = track(createDayCityWindowTexture());
+  const towerWinTex = track(createTowerWindowTexture());
+  const dayTowerWinTex = track(createDayTowerWindowTexture());
   const poolTex = track(createLightPoolTexture());
   const vipCounterWallTex = track(createVipCounterWallTexture(maxAniso));
   const vipFasciaSignTex = track(createVipFasciaSignTexture(maxAniso));
@@ -740,7 +744,7 @@ export function buildArena(
       `,
     })
   );
-  const skyDome = new THREE.Mesh(track(new THREE.SphereGeometry(520, 48, 32)), skyMat);
+  const skyDome = new THREE.Mesh(track(new THREE.SphereGeometry(1080, 48, 32)), skyMat);
   skyDome.frustumCulled = false;
   skyDome.renderOrder = -1000;
   root.add(skyDome);
@@ -824,12 +828,12 @@ export function buildArena(
       .replace(
         '#include <tonemapping_fragment>',
         `float groundRadialDist = length(vGroundWorldPos.xz);
-        float groundSkyMerge = smoothstep(170.0, 332.0, groundRadialDist);
+        float groundSkyMerge = smoothstep(520.0, 880.0, groundRadialDist);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonColor, groundSkyMerge);
         #include <tonemapping_fragment>`
       );
   };
-  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(400, 72)), groundMat);
+  const groundMesh = new THREE.Mesh(track(new THREE.CircleGeometry(940, 88)), groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
   groundMesh.position.y = -0.35;
   groundMesh.renderOrder = -500;
@@ -941,12 +945,171 @@ export function buildArena(
     root.add(lg);
   }
 
-  // Mediterranean Stone Pines / Palms lining the Camp Nou oval esplanade
-  const treeCount = 68;
-  const trunkGeo = track(new THREE.CylinderGeometry(0.28, 0.42, 6.2, 7));
-  const crownGeo1 = track(new THREE.SphereGeometry(2.8, 8, 6));
+  // =========================================================
+  // 1A. DEEP BARCELONA URBAN ROAD NETWORK (OUTER RING + 6 RADIATING AVENUES)
+  // =========================================================
+  // Outer Les Corts / Avinguda Diagonal arterial ring boulevard
+  const outerRingGeo = track(
+    createOvalBandGeometry(282.0, 282.0 - OVAL_DIFF, -0.27, 294.5, 294.5 - OVAL_DIFF, -0.27, 160)
+  );
+  root.add(new THREE.Mesh(outerRingGeo, roadMat));
+
+  // Outer boulevard dashed lane markings
+  const outerDashCount = 120;
+  const outerDashInst = new THREE.InstancedMesh(dashGeo, dashMat, outerDashCount);
+  for (let i = 0; i < outerDashCount; i++) {
+    const p = sampleExteriorOval(288.2, i / outerDashCount);
+    dummy.position.set(p.x, -0.24, p.z);
+    dummy.rotation.set(0, Math.atan2(p.tx, p.tz) - Math.PI / 2, 0);
+    dummy.scale.set(1.3, 1, 1.1);
+    dummy.updateMatrix();
+    outerDashInst.setMatrixAt(i, dummy.matrix);
+  }
+  outerDashInst.instanceMatrix.needsUpdate = true;
+  outerDashInst.computeBoundingSphere();
+  root.add(outerDashInst);
+
+  // 6 major Barcelona radiating avenues (Joan XXIII, Travessera de les Corts E/W, Arístides Maillol, Maternitat, Diagonal)
+  const avenueAngles = [0.22, 1.24, 2.28, 3.36, 4.38, 5.42];
+  const avenueStartR = 121.0;
+  const avenueEndR = 620.0;
+  const avenueLen = avenueEndR - avenueStartR;
+  const avenueWidth = 11.2;
+  const avenueRoadGeo = track(new THREE.PlaneGeometry(avenueWidth, avenueLen));
+  avenueRoadGeo.rotateX(-Math.PI / 2);
+
+  for (const ang of avenueAngles) {
+    const midR = (avenueStartR + avenueEndR) * 0.5;
+    const avMesh = new THREE.Mesh(avenueRoadGeo, roadMat);
+    avMesh.position.set(Math.cos(ang) * midR, -0.28, Math.sin(ang) * midR);
+    avMesh.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang));
+    root.add(avMesh);
+  }
+
+  // Instanced warm golden streetlamps & luminous road glow pools along radiating avenues + outer ring
+  const distLampPositions: Array<{ x: number; z: number }> = [];
+  for (const ang of avenueAngles) {
+    const dirX = Math.cos(ang);
+    const dirZ = Math.sin(ang);
+    const perpX = -dirZ;
+    const perpZ = dirX;
+    for (let r = 138; r <= 590; r += 30) {
+      const side = ((r / 30) | 0) % 2 === 0 ? 1 : -1;
+      distLampPositions.push({
+        x: dirX * r + perpX * side * 6.4,
+        z: dirZ * r + perpZ * side * 6.4,
+      });
+    }
+  }
+  for (let i = 0; i < 48; i++) {
+    const p = sampleExteriorOval(280.2, (i + 0.5) / 48);
+    distLampPositions.push({ x: p.x, z: p.z });
+  }
+
+  const distLampCount = distLampPositions.length;
+  const distLampPoleGeo = track(new THREE.CylinderGeometry(0.14, 0.2, 6.8, 5));
+  const distLampBulbGeo = track(new THREE.SphereGeometry(0.55, 6, 5));
+  const distLampPoolGeo = track(new THREE.PlaneGeometry(24, 24));
+  distLampPoolGeo.rotateX(-Math.PI / 2);
+
+  const distLampPoles = new THREE.InstancedMesh(distLampPoleGeo, poleMat, distLampCount);
+  const distLampBulbs = new THREE.InstancedMesh(distLampBulbGeo, bulbMat, distLampCount);
+  const distLampPools = new THREE.InstancedMesh(distLampPoolGeo, poolMat, distLampCount);
+
+  for (let i = 0; i < distLampCount; i++) {
+    const lp = distLampPositions[i];
+    dummy.position.set(lp.x, 3.15, lp.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    distLampPoles.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(lp.x, 6.7, lp.z);
+    dummy.updateMatrix();
+    distLampBulbs.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(lp.x, -0.21, lp.z);
+    dummy.updateMatrix();
+    distLampPools.setMatrixAt(i, dummy.matrix);
+  }
+  [distLampPoles, distLampBulbs, distLampPools].forEach((m) => {
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    root.add(m);
+  });
+
+  // Helper to keep buildings & landmarks clear of the 6 radiating avenues & outer ring road
+  const isClearOfAvenue = (x: number, z: number, pad: number): boolean => {
+    const r = Math.hypot(x, z);
+    // Keep clear of outer ring boulevard (oval approximated conservatively)
+    const ovalR = Math.hypot(x, z * (288 / (288 - OVAL_DIFF)));
+    if (Math.abs(ovalR - 288.2) < 11.5 + pad) return false;
+    // Keep clear of all 6 radiating avenues
+    if (r > 118) {
+      for (const ang of avenueAngles) {
+        const dx = Math.cos(ang);
+        const dz = Math.sin(ang);
+        const along = x * dx + z * dz;
+        if (along > 110) {
+          const perp = Math.abs(-x * dz + z * dx);
+          if (perp < 8.5 + pad) return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  // Mediterranean Stone Pines & Boulevard Plane Trees across esplanade, avenues & Les Corts parks
+  const treeCoords: Array<{ x: number; z: number; scale: number }> = [];
+  // Inner Camp Nou oval esplanade & immediate ring
+  for (let i = 0; i < 68; i++) {
+    const s = (i * 0.6180339887 + 0.03) % 1;
+    const dist = i % 3 === 0 ? 108.0 : 128.0 + ((i * 11.7) % 24);
+    const p = sampleExteriorOval(dist, s);
+    treeCoords.push({ x: p.x, z: p.z, scale: 0.78 + ((i * 29) % 100) / 210 });
+  }
+  // Tree-lined radiating Barcelona boulevards
+  for (const ang of avenueAngles) {
+    const dx = Math.cos(ang);
+    const dz = Math.sin(ang);
+    const px = -dz;
+    const pz = dx;
+    for (let r = 148; r <= 440; r += 26) {
+      if (Math.abs(r - 288) < 18) continue;
+      for (const side of [-1, 1]) {
+        treeCoords.push({
+          x: dx * r + px * side * 8.4,
+          z: dz * r + pz * side * 8.4,
+          scale: 0.76 + (((r * 7 + (side > 0 ? 13 : 29)) % 40) / 100),
+        });
+      }
+    }
+  }
+  // Lush Mediterranean neighborhood parks (Parc de la Maternitat, Les Corts squares & Jardins)
+  const parkHubs = [
+    { x: 168, z: -135, spread: 28, count: 16 },
+    { x: -195, z: -165, spread: 30, count: 16 },
+    { x: 235, z: 145, spread: 32, count: 16 },
+    { x: -110, z: 215, spread: 26, count: 14 },
+    { x: 55, z: -240, spread: 28, count: 14 },
+  ];
+  for (const hub of parkHubs) {
+    for (let k = 0; k < hub.count; k++) {
+      const a = k * 2.39996;
+      const rad = 5 + ((k * 17.3) % hub.spread);
+      const tx = hub.x + Math.cos(a) * rad;
+      const tz = hub.z + Math.sin(a) * rad;
+      if (isClearOfAvenue(tx, tz, 2.0)) {
+        treeCoords.push({ x: tx, z: tz, scale: 0.85 + ((k * 19) % 45) / 100 });
+      }
+    }
+  }
+
+  const treeCount = treeCoords.length;
+  const trunkGeo = track(new THREE.CylinderGeometry(0.28, 0.42, 6.2, 6));
+  const crownGeo1 = track(new THREE.SphereGeometry(2.8, 7, 5));
   crownGeo1.scale(1.15, 0.65, 1.15);
-  const crownGeo2 = track(new THREE.SphereGeometry(2.0, 7, 5));
+  const crownGeo2 = track(new THREE.SphereGeometry(2.0, 6, 5));
   crownGeo2.scale(1.1, 0.6, 1.1);
   const trunkMat = track(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.94 }));
   const leafMat = track(new THREE.MeshStandardMaterial({ color: 0x264432, roughness: 0.88 }));
@@ -957,12 +1120,10 @@ export function buildArena(
   const tint = new THREE.Color();
 
   for (let i = 0; i < treeCount; i++) {
-    const s = (i * 0.6180339887 + 0.03) % 1;
-    const dist = i % 3 === 0 ? 108.0 : 128.0 + ((i * 11.7) % 24);
-    const p = sampleExteriorOval(dist, s);
-    const scale = 0.78 + ((i * 29) % 100) / 210;
+    const tc = treeCoords[i];
+    const scale = tc.scale;
 
-    dummy.position.set(p.x, -0.25 + 3.0 * scale, p.z);
+    dummy.position.set(tc.x, -0.25 + 3.0 * scale, tc.z);
     dummy.rotation.set(0, (i * 1.9) % (Math.PI * 2), 0);
     dummy.scale.setScalar(scale);
     dummy.updateMatrix();
@@ -972,7 +1133,7 @@ export function buildArena(
     dummy.updateMatrix();
     crowns1.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(p.x + 0.9 * scale, -0.25 + 7.2 * scale, p.z - 0.5 * scale);
+    dummy.position.set(tc.x + 0.9 * scale, -0.25 + 7.2 * scale, tc.z - 0.5 * scale);
     dummy.updateMatrix();
     crowns2.setMatrixAt(i, dummy.matrix);
 
@@ -988,9 +1149,9 @@ export function buildArena(
     root.add(m);
   });
 
-  // Distant Barcelona (Les Corts) apartment blocks with proper dark roofs fading into horizon
-  const bldgCount = 52;
-  const bldgGeo = track(new THREE.BoxGeometry(1, 1, 1));
+  // =========================================================
+  // 1A-2. ESPAI BARÇA CAMPUS LANDMARKS (NEW PALAU BLAUGRANA & GLASS PAVILIONS)
+  // =========================================================
   const bldgWallMat = track(
     new THREE.MeshStandardMaterial({
       map: cityWinTex,
@@ -1008,32 +1169,419 @@ export function buildArena(
       metalness: 0.04,
     })
   );
+  const bldgCrownMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x1c2536,
+      roughness: 0.88,
+      metalness: 0.12,
+    })
+  );
+  const towerWallMat = track(
+    new THREE.MeshStandardMaterial({
+      map: towerWinTex,
+      emissive: new THREE.Color(0x526e94),
+      emissiveMap: towerWinTex,
+      emissiveIntensity: 0.68,
+      roughness: 0.42,
+      metalness: 0.55,
+    })
+  );
+  const palauRoofMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x2a364c,
+      emissive: new THREE.Color(0x1f365c),
+      emissiveIntensity: 0.18,
+      roughness: 0.52,
+      metalness: 0.45,
+    })
+  );
+  const palauGlassMat = track(
+    new THREE.MeshStandardMaterial({
+      map: towerWinTex,
+      emissive: new THREE.Color(0x6e85a8),
+      emissiveMap: towerWinTex,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+      metalness: 0.5,
+    })
+  );
+  const palauAccentMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x9b1d3d,
+      emissive: new THREE.Color(0xa81d42),
+      emissiveIntensity: 0.5,
+      roughness: 0.4,
+      metalness: 0.25,
+    })
+  );
+
+  // Sculpted New Palau Blaugrana multi-part indoor arena on SW Espai Barça campus
+  const palauCenter = { x: -176, z: 98 };
+  const palauGroup = new THREE.Group();
+  palauGroup.position.set(palauCenter.x, -0.32, palauCenter.z);
+  palauGroup.rotation.y = 0.42;
+  const palauBase = new THREE.Mesh(track(new THREE.CylinderGeometry(31, 34, 4.2, 24)), bldgCrownMat);
+  palauBase.scale.set(1.24, 1, 0.88);
+  palauBase.position.y = 2.1;
+  palauGroup.add(palauBase);
+  const palauBody = new THREE.Mesh(track(new THREE.CylinderGeometry(28.5, 30.2, 9.6, 24)), palauGlassMat);
+  palauBody.scale.set(1.24, 1, 0.88);
+  palauBody.position.y = 8.9;
+  palauGroup.add(palauBody);
+  const palauRing = new THREE.Mesh(track(new THREE.TorusGeometry(29.8, 0.65, 8, 36)), palauAccentMat);
+  palauRing.rotation.x = Math.PI / 2;
+  palauRing.scale.set(1.24, 0.88, 1);
+  palauRing.position.y = 13.8;
+  palauGroup.add(palauRing);
+  const palauDome = new THREE.Mesh(
+    track(new THREE.SphereGeometry(30.4, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.34)),
+    palauRoofMat
+  );
+  palauDome.scale.set(1.24, 0.34, 0.88);
+  palauDome.position.y = 11.2;
+  palauGroup.add(palauDome);
+  root.add(palauGroup);
+
+  // 3 terraced modern Espai Barça Campus glass & stone pavilions (West esplanade)
+  const campusPavilions = [
+    { x: -168, z: -26, w: 34, d: 18, h: 15, rot: 0.12 },
+    { x: -158, z: -76, w: 28, d: 20, h: 18, rot: -0.24 },
+    { x: -206, z: 22, w: 30, d: 16, h: 13, rot: 0.28 },
+  ];
+  const unitBoxGeo = track(new THREE.BoxGeometry(1, 1, 1));
+  for (const pav of campusPavilions) {
+    const pg = new THREE.Group();
+    pg.position.set(pav.x, -0.34, pav.z);
+    pg.rotation.y = pav.rot;
+    const lower = new THREE.Mesh(unitBoxGeo, [palauGlassMat, palauGlassMat, palauRoofMat, bldgRoofMat, palauGlassMat, palauGlassMat]);
+    lower.scale.set(pav.w, pav.h * 0.65, pav.d);
+    lower.position.y = (pav.h * 0.65) / 2;
+    pg.add(lower);
+    const upper = new THREE.Mesh(unitBoxGeo, [palauGlassMat, palauGlassMat, palauRoofMat, bldgRoofMat, palauGlassMat, palauGlassMat]);
+    upper.scale.set(pav.w * 0.72, pav.h * 0.42, pav.d * 0.76);
+    upper.position.set(pav.w * 0.08, pav.h * 0.65 + (pav.h * 0.42) / 2, 0);
+    pg.add(upper);
+    const cap = new THREE.Mesh(unitBoxGeo, palauAccentMat);
+    cap.scale.set(pav.w * 0.74, 0.48, pav.d * 0.78);
+    cap.position.set(pav.w * 0.08, pav.h * 1.07 + 0.24, 0);
+    pg.add(cap);
+    root.add(pg);
+  }
+
+  // =========================================================
+  // 1A-3. DEEP MULTI-RING BARCELONA CITYSCAPE (LES CORTS + EIXAMPLE + DIAGONAL TOWERS)
+  // =========================================================
+  interface CityBlockSpec {
+    x: number;
+    z: number;
+    bw: number;
+    bh: number;
+    bd: number;
+    rot: number;
+    hasCrown: boolean;
+  }
+  const cityBlocks: CityBlockSpec[] = [];
+
+  const isClearOfCampusLandmarks = (x: number, z: number, pad: number): boolean => {
+    if (Math.hypot(x - palauCenter.x, z - palauCenter.z) < 48 + pad) return false;
+    for (const pav of campusPavilions) {
+      if (Math.hypot(x - pav.x, z - pav.z) < 26 + pad) return false;
+    }
+    for (const hub of parkHubs) {
+      if (Math.hypot(x - hub.x, z - hub.z) < hub.spread * 0.72) return false;
+    }
+    return true;
+  };
+
+  // Concentric multi-layer urban rings extending deep from 156m all the way out to 625m
+  const urbanRings = [
+    // Ring 1: Immediate Les Corts detailed residential & commercial blocks
+    { count: 68, rMin: 156, rSpan: 68, bwMin: 16, bwSpan: 18, bdMin: 13, bdSpan: 12, bhMin: 10, bhSpan: 16, seed: 11 },
+    // Ring 2: Mid-distance Les Corts / Pedralbes / Sants Eixample blocks
+    { count: 108, rMin: 230, rSpan: 48, bwMin: 18, bwSpan: 20, bdMin: 14, bdSpan: 14, bhMin: 11, bhSpan: 19, seed: 29 },
+    // Ring 3: Outer boulevard blocks beyond Travessera / Diagonal ring
+    { count: 142, rMin: 306, rSpan: 98, bwMin: 20, bwSpan: 22, bdMin: 15, bdSpan: 15, bhMin: 10, bhSpan: 21, seed: 53 },
+    // Ring 4: Deep horizon Barcelona urban fabric extending toward Collserola & sea
+    { count: 176, rMin: 412, rSpan: 198, bwMin: 22, bwSpan: 26, bdMin: 16, bdSpan: 18, bhMin: 8, bhSpan: 18, seed: 89 },
+  ];
+
+  for (let ri = 0; ri < urbanRings.length; ri++) {
+    const ring = urbanRings[ri];
+    for (let i = 0; i < ring.count; i++) {
+      const s = ((i + 0.5) / ring.count + ri * 0.017) % 1;
+      const h1 = Math.abs(Math.sin((i + 1) * 12.9898 + ring.seed * 78.233) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin((i + 7) * 39.346 + ring.seed * 11.135) * 24634.6345) % 1;
+      const h3 = Math.abs(Math.sin((i + 13) * 73.156 + ring.seed * 52.719) * 19531.2317) % 1;
+
+      const ringOff = ring.rMin + h1 * ring.rSpan;
+      const p = sampleExteriorOval(ringOff, s);
+      const bw = ring.bwMin + h2 * ring.bwSpan;
+      const bd = ring.bdMin + h3 * ring.bdSpan;
+      const bh = ring.bhMin + ((h1 * 0.55 + h2 * 0.45) * ring.bhSpan);
+      const halfFootprint = Math.max(bw, bd) * 0.48;
+
+      if (!isClearOfAvenue(p.x, p.z, halfFootprint)) continue;
+      if (!isClearOfCampusLandmarks(p.x, p.z, halfFootprint)) continue;
+
+      // Align outer Eixample blocks subtly to street grid or radial tangent
+      const rot = ri >= 2 && h3 > 0.45 ? 0.28 + (h2 > 0.5 ? Math.PI / 2 : 0) : Math.atan2(p.nx, p.nz);
+      cityBlocks.push({
+        x: p.x,
+        z: p.z,
+        bw,
+        bh,
+        bd,
+        rot,
+        hasCrown: h2 > 0.24,
+      });
+    }
+  }
+
+  const bldgCount = cityBlocks.length;
   const bldgInst = new THREE.InstancedMesh(
-    bldgGeo,
+    unitBoxGeo,
     [bldgWallMat, bldgWallMat, bldgRoofMat, bldgRoofMat, bldgWallMat, bldgWallMat],
     bldgCount
   );
+  const crownBlocks = cityBlocks.filter((b) => b.hasCrown);
+  const bldgCrownInst = new THREE.InstancedMesh(unitBoxGeo, bldgCrownMat, crownBlocks.length);
+  const bldgTint = new THREE.Color();
+
+  let crownIdx = 0;
   for (let i = 0; i < bldgCount; i++) {
-    const s = (i + 0.5) / bldgCount;
-    const ringOff = 158 + ((i * 31) % 66);
-    const p = sampleExteriorOval(ringOff, s);
-    const bw = 18 + ((i * 13) % 18);
-    const bd = 14 + ((i * 17) % 12);
-    const bh = 8 + ((i * 19) % 15);
-    dummy.position.set(p.x, bh / 2 - 0.35, p.z);
-    dummy.rotation.set(0, Math.atan2(p.nx, p.nz), 0);
-    dummy.scale.set(bw, bh, bd);
+    const b = cityBlocks[i];
+    dummy.position.set(b.x, b.bh / 2 - 0.35, b.z);
+    dummy.rotation.set(0, b.rot, 0);
+    dummy.scale.set(b.bw, b.bh, b.bd);
     dummy.updateMatrix();
     bldgInst.setMatrixAt(i, dummy.matrix);
+
+    // Subtle per-block tonal variation (warm sandstone/ochre/cream nuance)
+    const v = 0.88 + ((i * 23) % 24) / 100;
+    bldgTint.setRGB(v, v * 0.985, v * 0.955);
+    bldgInst.setColorAt(i, bldgTint);
+
+    if (b.hasCrown) {
+      const ch = 1.6 + ((i * 7) % 10) * 0.22;
+      dummy.position.set(b.x, b.bh - 0.35 + ch / 2, b.z);
+      dummy.rotation.set(0, b.rot, 0);
+      dummy.scale.set(b.bw * 0.56, ch, b.bd * 0.54);
+      dummy.updateMatrix();
+      bldgCrownInst.setMatrixAt(crownIdx++, dummy.matrix);
+    }
   }
   bldgInst.instanceMatrix.needsUpdate = true;
+  if (bldgInst.instanceColor) bldgInst.instanceColor.needsUpdate = true;
   bldgInst.computeBoundingSphere();
   root.add(bldgInst);
+
+  bldgCrownInst.instanceMatrix.needsUpdate = true;
+  bldgCrownInst.computeBoundingSphere();
+  root.add(bldgCrownInst);
+
+  // Iconic Avinguda Diagonal & Plaça Maria Cristina High-Rise Glass Towers (36 towers + crowns + red beacons)
+  interface TowerSpec {
+    x: number;
+    z: number;
+    w: number;
+    d: number;
+    h: number;
+    rot: number;
+  }
+  const towers: TowerSpec[] = [];
+  // Clustered naturally along the North/Northwest Avinguda Diagonal corridor + East skyline & South Plaça Europa
+  const towerZones = [
+    { baseAng: -1.18, spread: 0.72, count: 14, rMin: 252, rMax: 520, hMin: 36, hMax: 78 }, // Avinguda Diagonal NW/N
+    { baseAng: -0.22, spread: 0.58, count: 10, rMin: 315, rMax: 565, hMin: 34, hMax: 72 }, // Eixample / Torre Glòries direction NE
+    { baseAng: 2.45, spread: 0.68, count: 7, rMin: 325, rMax: 560, hMin: 32, hMax: 62 },   // Hospitalet / Plaça Europa SW
+    { baseAng: 1.05, spread: 0.55, count: 6, rMin: 350, rMax: 585, hMin: 30, hMax: 58 },   // Sants / Montjuïc SE
+  ];
+  let tSeed = 1;
+  for (const zDef of towerZones) {
+    for (let k = 0; k < zDef.count; k++) {
+      tSeed++;
+      const f1 = Math.abs(Math.sin(tSeed * 19.13 + k * 7.7) * 43758.54) % 1;
+      const f2 = Math.abs(Math.sin(tSeed * 41.97 + k * 13.3) * 24634.63) % 1;
+      const f3 = Math.abs(Math.sin(tSeed * 67.31 + k * 23.9) * 19531.23) % 1;
+      const ang = zDef.baseAng + (f1 - 0.5) * zDef.spread;
+      const rad = zDef.rMin + f2 * (zDef.rMax - zDef.rMin);
+      const tx = Math.cos(ang) * rad;
+      const tz = Math.sin(ang) * rad;
+      const w = 13 + f3 * 13;
+      const d = 12 + f1 * 11;
+      const h = zDef.hMin + (f2 * 0.6 + f3 * 0.4) * (zDef.hMax - zDef.hMin);
+      if (!isClearOfAvenue(tx, tz, Math.max(w, d) * 0.55)) continue;
+      towers.push({ x: tx, z: tz, w, d, h, rot: 0.28 + (k % 2) * (Math.PI / 2) });
+    }
+  }
+
+  const towerCount = towers.length;
+  const towerInst = new THREE.InstancedMesh(
+    unitBoxGeo,
+    [towerWallMat, towerWallMat, bldgRoofMat, bldgRoofMat, towerWallMat, towerWallMat],
+    towerCount
+  );
+  const towerCrownInst = new THREE.InstancedMesh(unitBoxGeo, bldgCrownMat, towerCount);
+  const beaconMat = track(new THREE.MeshBasicMaterial({ color: 0xff2b38 }));
+  const beaconGeo = track(new THREE.SphereGeometry(0.68, 6, 5));
+  const towerBeaconInst = new THREE.InstancedMesh(beaconGeo, beaconMat, towerCount);
+
+  for (let i = 0; i < towerCount; i++) {
+    const t = towers[i];
+    dummy.position.set(t.x, t.h / 2 - 0.35, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.set(t.w, t.h, t.d);
+    dummy.updateMatrix();
+    towerInst.setMatrixAt(i, dummy.matrix);
+
+    const ch = 3.2 + (i % 4) * 0.9;
+    dummy.position.set(t.x, t.h - 0.35 + ch / 2, t.z);
+    dummy.scale.set(t.w * 0.62, ch, t.d * 0.62);
+    dummy.updateMatrix();
+    towerCrownInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(t.x, t.h - 0.35 + ch + 1.1, t.z);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    towerBeaconInst.setMatrixAt(i, dummy.matrix);
+  }
+  [towerInst, towerCrownInst, towerBeaconInst].forEach((m) => {
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    root.add(m);
+  });
+
+  // =========================================================
+  // 1A-4. DISTANT SERRA DE COLLSEROLA MOUNTAINS, TORRE DE COLLSEROLA & TIBIDABO LIGHTS
+  // =========================================================
+  const hillSegsTheta = 128;
+  const hillRings = [
+    { r: 625, elevScale: 0.0, yBase: -1.4 },
+    { r: 685, elevScale: 0.36, yBase: -0.6 },
+    { r: 760, elevScale: 0.86, yBase: 0.0 },
+    { r: 830, elevScale: 1.0, yBase: 0.0 },
+    { r: 925, elevScale: 0.15, yBase: -14.0 },
+  ];
+
+  const sampleHillElevation = (theta: number): number => {
+    // Collserola mountain range rises prominently behind North/Northwest Barcelona (theta ~ -PI/2 to -PI)
+    const collserolaMask = Math.pow(Math.max(0, Math.cos(theta + 2.05)), 1.35);
+    // Gentle Montjuïc coastal hill toward South-Southeast (theta ~ 1.15)
+    const montjuicMask = Math.pow(Math.max(0, Math.cos(theta - 1.18)), 2.8) * 0.42;
+    const ridgeNoise =
+      0.56 +
+      0.24 * Math.sin(theta * 5.0 + 0.7) +
+      0.13 * Math.cos(theta * 11.0 - 1.2) +
+      0.07 * Math.sin(theta * 19.0 + 2.1);
+    const collserolaH = collserolaMask * (46 + 44 * ridgeNoise);
+    const montjuicH = montjuicMask * (28 + 16 * ridgeNoise);
+    const ambientCoast = 4.5 + 3.5 * Math.sin(theta * 7.0 + 0.3);
+    return collserolaH + montjuicH + ambientCoast;
+  };
+
+  const hillPositions: number[] = [];
+  const hillColors: number[] = [];
+  const hillIndices: number[] = [];
+  const ringVertCount = hillSegsTheta + 1;
+
+  for (let ri = 0; ri < hillRings.length; ri++) {
+    const hr = hillRings[ri];
+    for (let si = 0; si <= hillSegsTheta; si++) {
+      const theta = (si / hillSegsTheta) * Math.PI * 2;
+      const maxH = sampleHillElevation(theta);
+      const y = hr.yBase + maxH * hr.elevScale;
+      hillPositions.push(Math.cos(theta) * hr.r, y, Math.sin(theta) * hr.r);
+      // Subtle altitude shading (darker lush base -> slightly lighter atmospheric ridge crest)
+      const hNorm = THREE.MathUtils.clamp(y / 85, 0, 1);
+      hillColors.push(0.58 + hNorm * 0.38, 0.64 + hNorm * 0.32, 0.68 + hNorm * 0.30);
+    }
+  }
+  for (let ri = 0; ri < hillRings.length - 1; ri++) {
+    for (let si = 0; si < hillSegsTheta; si++) {
+      const a = ri * ringVertCount + si;
+      const b = (ri + 1) * ringVertCount + si;
+      const c = (ri + 1) * ringVertCount + si + 1;
+      const d = ri * ringVertCount + si + 1;
+      hillIndices.push(a, d, b, b, d, c);
+    }
+  }
+  const hillsGeo = track(new THREE.BufferGeometry());
+  hillsGeo.setAttribute('position', new THREE.Float32BufferAttribute(hillPositions, 3));
+  hillsGeo.setAttribute('color', new THREE.Float32BufferAttribute(hillColors, 3));
+  hillsGeo.setIndex(hillIndices);
+  hillsGeo.computeVertexNormals();
+
+  const hillsMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x162238,
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.0,
+    })
+  );
+  const hillsMesh = new THREE.Mesh(hillsGeo, hillsMat);
+  root.add(hillsMesh);
+
+  // Iconic Torre de Collserola spire silhouette on the northwest ridge crest
+  const torreTheta = -2.02;
+  const torreR = 795;
+  const torreBaseY = sampleHillElevation(torreTheta) * 0.92;
+  const torreGroup = new THREE.Group();
+  torreGroup.position.set(Math.cos(torreTheta) * torreR, torreBaseY - 2, Math.sin(torreTheta) * torreR);
+  const torreMast = new THREE.Mesh(track(new THREE.CylinderGeometry(0.9, 1.8, 44, 6)), bldgCrownMat);
+  torreMast.position.y = 22;
+  torreGroup.add(torreMast);
+  const torrePod = new THREE.Mesh(track(new THREE.CylinderGeometry(4.2, 3.0, 9.5, 6)), palauRoofMat);
+  torrePod.position.y = 20;
+  torreGroup.add(torrePod);
+  const torreTip = new THREE.Mesh(track(new THREE.SphereGeometry(1.15, 6, 5)), beaconMat);
+  torreTip.position.y = 44.5;
+  torreGroup.add(torreTip);
+  root.add(torreGroup);
+
+  // Distant twinkling Tibidabo & Collserola hillside village lights at night (1 fast Points draw call)
+  const hillLightCount = 260;
+  const hlPos = new Float32Array(hillLightCount * 3);
+  const hlCol = new Float32Array(hillLightCount * 3);
+  const hlColorScratch = new THREE.Color();
+  for (let i = 0; i < hillLightCount; i++) {
+    const u1 = Math.abs(Math.sin((i + 3) * 12.9898) * 43758.5453) % 1;
+    const u2 = Math.abs(Math.sin((i + 17) * 78.233) * 24634.6345) % 1;
+    // Concentrate along the populated Collserola foothills & Tibidabo slopes (-3.3 to -0.6 rad) + Montjuïc
+    const theta = i < 215 ? -3.35 + u1 * 2.85 : 0.75 + u1 * 0.95;
+    const r = 640 + u2 * 135;
+    const frac = THREE.MathUtils.clamp((r - 625) / 145, 0, 1);
+    const y = sampleHillElevation(theta) * (frac * 0.78) + 1.6;
+    hlPos[i * 3] = Math.cos(theta) * r;
+    hlPos[i * 3 + 1] = y;
+    hlPos[i * 3 + 2] = Math.sin(theta) * r;
+    hlColorScratch.setHex(i % 5 === 0 ? 0xffe6b3 : i % 3 === 0 ? 0xffc670 : 0xd8e6ff);
+    hlCol[i * 3] = hlColorScratch.r;
+    hlCol[i * 3 + 1] = hlColorScratch.g;
+    hlCol[i * 3 + 2] = hlColorScratch.b;
+  }
+  const hillLightsGeo = track(new THREE.BufferGeometry());
+  hillLightsGeo.setAttribute('position', new THREE.BufferAttribute(hlPos, 3));
+  hillLightsGeo.setAttribute('color', new THREE.BufferAttribute(hlCol, 3));
+  const hillLightsMat = track(
+    new THREE.PointsMaterial({
+      size: 6.2,
+      map: poolTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    })
+  );
+  const hillLightsPoints = new THREE.Points(hillLightsGeo, hillLightsMat);
+  root.add(hillLightsPoints);
 
   // =========================================================
   // 1B. LIVING EXTERIOR: MOVING CARS, TAXIS & WALKING FANS
   // =========================================================
-  const carCount = 22;
+  const carCount = 38;
   interface MovingCar {
     group: THREE.Group;
     s: number;
@@ -1083,9 +1631,15 @@ export function buildArena(
 
   for (let i = 0; i < carCount; i++) {
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const laneOffset = dir === 1 ? 114.3 : 119.7;
-    const s = ((i * 0.5) / (carCount / 2) + (dir === 1 ? 0.03 : 0.17)) % 1;
-    const speed = (dir === 1 ? 0.018 : 0.016) + ((i * 7) % 10) * 0.0008;
+    const onOuterRing = i >= 22;
+    const laneOffset = onOuterRing
+      ? (dir === 1 ? 285.2 : 291.4)
+      : (dir === 1 ? 114.3 : 119.7);
+    const ringIdx = onOuterRing ? i - 22 : i;
+    const ringHalfCount = onOuterRing ? (carCount - 22) / 2 : 11;
+    const s = ((ringIdx * 0.5) / ringHalfCount + (dir === 1 ? 0.03 : 0.17)) % 1;
+    const speedScale = onOuterRing ? 0.46 : 1.0;
+    const speed = ((dir === 1 ? 0.018 : 0.016) + ((i * 7) % 10) * 0.0008) * speedScale;
 
     const cg = new THREE.Group();
     const mat = carBodyMats[i % carBodyMats.length];
@@ -2864,6 +3418,14 @@ export function buildArena(
   const _colDayTrunk = new THREE.Color(0x594232);
   const _colNightRoof = new THREE.Color(0x141b27);
   const _colDayRoof = new THREE.Color(0x7c5440);
+  const _colNightCrown = new THREE.Color(0x1c2536);
+  const _colDayCrown = new THREE.Color(0x8c8478);
+  const _colNightPalauRoof = new THREE.Color(0x2a364c);
+  const _colDayPalauRoof = new THREE.Color(0x9ea5ae);
+  const _colNightHills = new THREE.Color(0x162238);
+  const _colDayHills = new THREE.Color(0x5d7a6c);
+  const _colNightBeacon = new THREE.Color(0xff2b38);
+  const _colDayBeacon = new THREE.Color(0x6e2b30);
   const _colNightBulb = new THREE.Color(0xffe4ad);
   const _colDayBulb = new THREE.Color(0x8c96a2);
   const _colNightHead = new THREE.Color(0xfff5cc);
@@ -2903,6 +3465,14 @@ export function buildArena(
       bldgWallMat.emissiveMap = useDayMaps ? null : cityWinTex;
       bldgWallMat.needsUpdate = true;
 
+      towerWallMat.map = useDayMaps ? dayTowerWinTex : towerWinTex;
+      towerWallMat.emissiveMap = useDayMaps ? null : towerWinTex;
+      towerWallMat.needsUpdate = true;
+
+      palauGlassMat.map = useDayMaps ? dayTowerWinTex : towerWinTex;
+      palauGlassMat.emissiveMap = useDayMaps ? null : towerWinTex;
+      palauGlassMat.needsUpdate = true;
+
       facadeMat.map = useDayMaps ? dayFacadeTex : facadeTex;
       facadeMat.emissiveMap = useDayMaps ? null : facadeTex;
       facadeMat.needsUpdate = true;
@@ -2924,7 +3494,18 @@ export function buildArena(
     leafMat.color.lerpColors(_colNightLeaf, _colDayLeaf, df);
     trunkMat.color.lerpColors(_colNightTrunk, _colDayTrunk, df);
     bldgRoofMat.color.lerpColors(_colNightRoof, _colDayRoof, df);
+    bldgCrownMat.color.lerpColors(_colNightCrown, _colDayCrown, df);
+    palauRoofMat.color.lerpColors(_colNightPalauRoof, _colDayPalauRoof, df);
+    palauRoofMat.emissiveIntensity = 0.18 * nf;
+    palauGlassMat.emissiveIntensity = 0.52 * nf;
+    palauAccentMat.emissiveIntensity = 0.52 * nf + 0.05 * df;
     bldgWallMat.emissiveIntensity = 0.46 * nf;
+    towerWallMat.emissiveIntensity = 0.66 * nf;
+    hillsMat.color.lerpColors(_colNightHills, _colDayHills, df);
+    beaconMat.color.lerpColors(_colNightBeacon, _colDayBeacon, df);
+    hillLightsMat.opacity = 0.72 * nf;
+    hillLightsPoints.visible = nf > 0.04;
+    distLampPools.visible = nf > 0.04;
     bulbMat.color.lerpColors(_colNightBulb, _colDayBulb, df);
     headLightMat.color.lerpColors(_colNightHead, _colDayHead, df);
     tailLightMat.color.lerpColors(_colNightTail, _colDayTail, df);

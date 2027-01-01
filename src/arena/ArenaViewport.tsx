@@ -29,6 +29,8 @@ interface ArenaViewportProps {
   matchTime: string;
   timeOfDay: TimeOfDayMode;
   roofOpen: boolean;
+  sprinklersOn: boolean;
+  mowersOn: boolean;
   onOpenRoof: () => void;
   onHoverChange: (anchor: HoverAnchor | null) => void;
   onSelectSection: (sectionId: string) => void;
@@ -61,6 +63,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   matchTime,
   timeOfDay,
   roofOpen,
+  sprinklersOn,
+  mowersOn,
   onOpenRoof,
   onHoverChange,
   onSelectSection,
@@ -79,6 +83,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const matchTimeRef = useRef<string>(matchTime);
   const timeOfDayRef = useRef<TimeOfDayMode>(timeOfDay);
   const roofOpenRef = useRef<boolean>(roofOpen);
+  const sprinklersOnRef = useRef<boolean>(sprinklersOn);
+  const mowersOnRef = useRef<boolean>(mowersOn);
   const onOpenRoofRef = useRef(onOpenRoof);
   const onHoverChangeRef = useRef(onHoverChange);
   const onSelectSectionRef = useRef(onSelectSection);
@@ -89,6 +95,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const rebuildSeatsTriggerRef = useRef<(() => void) | null>(null);
   const updateColorsTriggerRef = useRef<(() => void) | null>(null);
   const updateRoofTriggerRef = useRef<((open: boolean) => void) | null>(null);
+  const updateSprinklersTriggerRef = useRef<((enabled: boolean) => void) | null>(null);
+  const updateMowersTriggerRef = useRef<((enabled: boolean) => void) | null>(null);
   const updateMatchTimeTriggerRef = useRef<((time: string) => void) | null>(null);
   const updateTimeOfDayTriggerRef = useRef<((mode: TimeOfDayMode) => void) | null>(null);
 
@@ -99,6 +107,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   matchTimeRef.current = matchTime;
   timeOfDayRef.current = timeOfDay;
   roofOpenRef.current = roofOpen;
+  sprinklersOnRef.current = sprinklersOn;
+  mowersOnRef.current = mowersOn;
   onOpenRoofRef.current = onOpenRoof;
   onHoverChangeRef.current = onHoverChange;
   onSelectSectionRef.current = onSelectSection;
@@ -117,6 +127,14 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   useEffect(() => {
     updateRoofTriggerRef.current?.(roofOpen);
   }, [roofOpen]);
+
+  useEffect(() => {
+    updateSprinklersTriggerRef.current?.(sprinklersOn);
+  }, [sprinklersOn]);
+
+  useEffect(() => {
+    updateMowersTriggerRef.current?.(mowersOn);
+  }, [mowersOn]);
 
   useEffect(() => {
     updateMatchTimeTriggerRef.current?.(matchTime);
@@ -553,6 +571,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     updateRoofTriggerRef.current = (open: boolean) => {
       arena.setRoofOpen(open);
     };
+    updateSprinklersTriggerRef.current = (enabled: boolean) => {
+      arena.setSprinklersEnabled(enabled);
+    };
+    updateMowersTriggerRef.current = (enabled: boolean) => {
+      arena.setMowersEnabled(enabled);
+    };
     updateMatchTimeTriggerRef.current = (time: string) => {
       arena.setMatchTime(time);
     };
@@ -604,6 +628,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     arena.setMatchTime(matchTimeRef.current);
     arena.setTimeOfDay(timeOfDayRef.current);
     arena.setRoofOpen(roofOpenRef.current);
+    arena.setSprinklersEnabled(sprinklersOnRef.current);
+    arena.setMowersEnabled(mowersOnRef.current);
     arena.updateSky(camera.position, 0, 0);
     applyLightingForDayFactor(arena.getDayFactor());
     bgColor.copy(arena.skyHorizonColor);

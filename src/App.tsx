@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Calendar, Check, ChevronDown, Crown, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Crown, Droplets, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
 import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
 import { TimeOfDayMode } from './arena/buildArena';
@@ -28,6 +28,8 @@ export default function App() {
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null);
   const [roofOpen, setRoofOpen] = useState(false);
+  const [sprinklersOn, setSprinklersOn] = useState(true);
+  const [mowersOn, setMowersOn] = useState(true);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayMode>('night');
   const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
   const [resetToken, setResetToken] = useState(0);
@@ -296,6 +298,8 @@ export default function App() {
         matchTime={selectedMatch.time}
         timeOfDay={timeOfDay}
         roofOpen={roofOpen}
+        sprinklersOn={sprinklersOn}
+        mowersOn={mowersOn}
         onOpenRoof={handleOpenRoof}
         onHoverChange={setHoverAnchor}
         onSelectSection={handleSelectSection}
@@ -557,7 +561,107 @@ export default function App() {
             <Crown className="h-3.5 w-3.5" />
             <span>VIP Lounge</span>
           </button>
+
+          {/* Interactive Pre-Match Pitch Irrigation Sprinklers Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setRoofOpen(true);
+              setSprinklersOn((v) => !v);
+            }}
+            aria-pressed={sprinklersOn}
+            title={sprinklersOn ? 'Turn off pitch sprinklers' : 'Turn on pitch sprinklers'}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-all ${
+              sprinklersOn
+                ? 'border-sky-400/65 bg-sky-950/90 text-sky-200 hover:border-sky-300 hover:bg-sky-900/95'
+                : 'border-white/18 bg-[#0b1528]/88 text-[#a9bbd6] hover:border-sky-400/50 hover:text-sky-200'
+            }`}
+          >
+            <Droplets className={`h-3.5 w-3.5 ${sprinklersOn ? 'text-sky-300' : ''}`} />
+            <span>Sprinklers</span>
+          </button>
+
+          {/* Interactive Groundskeeping Turf Mowers Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setRoofOpen(true);
+              setMowersOn((v) => !v);
+            }}
+            aria-pressed={mowersOn}
+            title={mowersOn ? 'Park turf mowers' : 'Run turf mowers on pitch'}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-all ${
+              mowersOn
+                ? 'border-emerald-400/65 bg-emerald-950/90 text-emerald-200 hover:border-emerald-300 hover:bg-emerald-900/95'
+                : 'border-white/18 bg-[#0b1528]/88 text-[#a9bbd6] hover:border-emerald-400/50 hover:text-emerald-200'
+            }`}
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`h-3.5 w-3.5 ${mowersOn ? 'text-emerald-300' : ''}`}
+              aria-hidden="true"
+            >
+              <path d="M3 13h10.5l2.5 2H3v-2Z" />
+              <path d="M6 13V9.5h4.5L13 13" />
+              <path d="M6 9.5 4 5.5H2.5" />
+              <circle cx="5.5" cy="15.5" r="2" />
+              <circle cx="14.5" cy="15.5" r="2" />
+            </svg>
+            <span>Mowers</span>
+          </button>
         </div>
+
+        {/* Compact Mobile Pitch Prep Toggles (visible on mobile when roof is open) */}
+        {roofOpen && (
+          <div className="pointer-events-auto flex items-center gap-2 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setSprinklersOn((v) => !v)}
+              aria-pressed={sprinklersOn}
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-lg transition-all ${
+                sprinklersOn
+                  ? 'border-sky-400/65 bg-sky-950/92 text-sky-200'
+                  : 'border-white/18 bg-[#0b1528]/90 text-[#a9bbd6]'
+              }`}
+            >
+              <Droplets className="h-3.5 w-3.5" />
+              <span>Sprinklers</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMowersOn((v) => !v)}
+              aria-pressed={mowersOn}
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-lg transition-all ${
+                mowersOn
+                  ? 'border-emerald-400/65 bg-emerald-950/92 text-emerald-200'
+                  : 'border-white/18 bg-[#0b1528]/90 text-[#a9bbd6]'
+              }`}
+            >
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M3 13h10.5l2.5 2H3v-2Z" />
+                <path d="M6 13V9.5h4.5L13 13" />
+                <path d="M6 9.5 4 5.5H2.5" />
+                <circle cx="5.5" cy="15.5" r="2" />
+                <circle cx="14.5" cy="15.5" r="2" />
+              </svg>
+              <span>Mowers</span>
+            </button>
+          </div>
+        )}
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/90 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.5)] sm:gap-5 sm:px-5 sm:py-3">
           {viewMode === 'seat' && activeSection && activeSeat ? (

@@ -14,6 +14,7 @@ import {
 import {
   FanKitVariant,
   PERIMETER_AD_SLIDE_COUNT,
+  StadiumFlagVariant,
   createBarcelonaGroundTexture,
   createBlaugranaRimTexture,
   createCampNouSoffitTexture,
@@ -31,15 +32,18 @@ import {
   createGroundAlphaTexture,
   createLedRibbonTexture,
   createLightPoolTexture,
+  createMowerReelTexture,
   createPerimeterBoardTexture,
   createPitchRoughnessTexture,
   createPitchTexture,
   createPlazaRaysTexture,
   createRoofInnerTexture,
   createRoofOuterTexture,
+  createStadiumFlagTexture,
   createTowerWindowTexture,
   createVipCounterWallTexture,
   createVipFasciaSignTexture,
+  createWaterJetTexture,
 } from './textures';
 
 export interface InteractiveSeatMesh {
@@ -74,6 +78,8 @@ export interface BuiltArena {
   setTimeOfDay: (mode: TimeOfDayMode) => void;
   getDayFactor: () => number;
   setRoofOpen: (open: boolean) => void;
+  setSprinklersEnabled: (enabled: boolean) => void;
+  setMowersEnabled: (enabled: boolean) => void;
   rebuildActiveSectionSeats: (
     sectionId: string | null,
     heldSeatIds: Set<string>,
@@ -2049,6 +2055,7 @@ export function buildArena(
 
   let updateRoofAnim: (dt: number) => void = () => {};
   let updateCheeringCrowd: (elapsedSec: number) => void = () => {};
+  let updatePitchPrep: (elapsedSec: number, dt: number) => void = () => {};
 
   const updateAllLiving = (elapsedSec: number, dt: number) => {
     updateLivingDetails(elapsedSec, dt);
@@ -2056,6 +2063,7 @@ export function buildArena(
     updatePerimeterAds(elapsedSec, dt);
     updateRoofAnim(dt);
     updateCheeringCrowd(elapsedSec);
+    updatePitchPrep(elapsedSec, dt);
   };
   updateFireworks(0, 0.016);
   updatePerimeterAds(0, 0);
@@ -2214,6 +2222,667 @@ export function buildArena(
   const boardApron = new THREE.Mesh(boardApronGeo, boardApronMat);
   boardApron.position.y = 0.08;
   root.add(boardApron);
+
+  // =========================================================
+  // 2B. PRE-MATCH PITCH IRRIGATION SPRINKLERS & GROUNDSKEEPING TURF MOWERS
+  // =========================================================
+  let sprinklersTargetOn = true;
+  let mowersTargetOn = true;
+  let sprinklerLift = 1.0; // Smoothly ramps 0 -> 1 as pop-up risers emerge from turf
+
+  const setSprinklersEnabled = (enabled: boolean) => {
+    sprinklersTargetOn = enabled;
+  };
+  const setMowersEnabled = (enabled: boolean) => {
+    mowersTargetOn = enabled;
+  };
+
+  // --- (i) 4 Subtle In-Ground Pop-Up Stadium Irrigation Sprinklers ---
+  const SPRINKLER_SPECS = [
+    { x: -19.5, z: -13.5, spinSpeed: 0.52, phase: 0.0 },
+    { x:  19.5, z: -13.5, spinSpeed: -0.48, phase: 1.6 },
+    { x: -19.5, z:  13.5, spinSpeed: -0.54, phase: 3.2 },
+    { x:  19.5, z:  13.5, spinSpeed: 0.50, phase: 4.8 },
+  ];
+
+  const waterJetTex = track(createWaterJetTexture());
+  const sprinklerCapGeo = track(new THREE.CylinderGeometry(0.14, 0.16, 0.024, 10));
+  const sprinklerRingGeo = track(new THREE.TorusGeometry(0.10, 0.014, 6, 12));
+  sprinklerRingGeo.rotateX(Math.PI / 2);
+  const sprinklerStemGeo = track(new THREE.CylinderGeometry(0.04, 0.05, 0.24, 8));
+  const sprinklerHeadGeo = track(new THREE.CylinderGeometry(0.056, 0.048, 0.075, 8));
+  const sprinklerNozzleGeo = track(new THREE.CylinderGeometry(0.016, 0.022, 0.18, 6));
+  sprinklerNozzleGeo.rotateZ(-Math.PI * 0.34);
+  sprinklerNozzleGeo.translate(0.08, 0.045, 0);
+
+  const sprinklerCapMat = track(new THREE.MeshStandardMaterial({ color: 0x182b1e, roughness: 0.88, metalness: 0.08 }));
+  const sprinklerStemMat = track(new THREE.MeshStandardMaterial({ color: 0x161d26, roughness: 0.48, metalness: 0.42 }));
+  const sprinklerBrassMat = track(new THREE.MeshStandardMaterial({ color: 0xc99c3c, roughness: 0.32, metalness: 0.78 }));
+
+  // Build volumetric crossed parabolic water-jet stream geometry (visible from aerial overview & pitch POV!)
+  const createParabolicJetGeo = (length: number, apexH: number, startW: number, endW: number): THREE.BufferGeometry => {
+    const segs = 14;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    const addRibbon = (isVertical: boolean) => {
+      const baseVert = positions.length / 3;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const px = t * length;
+        const py = apexH * 4 * t * (1 - t * 0.88) + 0.08;
+        const halfW = THREE.MathUtils.lerp(startW, endW, Math.pow(t, 0.78)) * 0.5;
+        if (isVertical) {
+          positions.push(px, py - halfW, 0, px, py + halfW, 0);
+        } else {
+          positions.push(px, py, -halfW, px, py, halfW);
+        }
+        uvs.push(t, 0, t, 1);
+      }
+      for (let i = 0; i < segs; i++) {
+        const a = baseVert + i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        indices.push(a, b, c, b, d, c);
+      }
+    };
+
+    addRibbon(true);
+    addRibbon(false);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const mainJetGeo = track(createParabolicJetGeo(4.6, 1.05, 0.045, 0.44));
+  const secondaryMistGeo = track(createParabolicJetGeo(2.2, 0.48, 0.055, 0.54));
+
+  const mainJetMat = track(
+    new THREE.MeshBasicMaterial({
+      map: waterJetTex,
+      color: 0xdff5ff,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const secondaryMistMat = track(
+    new THREE.MeshBasicMaterial({
+      map: waterJetTex,
+      color: 0xcbeeff,
+      transparent: true,
+      opacity: 0.07,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  // Subtle glistening wet-grass sheen circle under each active sprinkler
+  const wetSheenGeo = track(new THREE.CircleGeometry(3.8, 18));
+  wetSheenGeo.rotateX(-Math.PI / 2);
+  const wetSheenMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0x0b3622,
+      transparent: true,
+      opacity: 0.045,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -5,
+    })
+  );
+
+  interface SprinklerRig {
+    riser: THREE.Group;
+    turret: THREE.Group;
+    jetGroup: THREE.Group;
+    wetRing: THREE.Mesh;
+    spinSpeed: number;
+    phase: number;
+  }
+
+  const sprinklerRigs: SprinklerRig[] = [];
+  for (const sp of SPRINKLER_SPECS) {
+    const base = new THREE.Group();
+    base.position.set(sp.x, 0.145, sp.z);
+    root.add(base);
+
+    const cap = new THREE.Mesh(sprinklerCapGeo, sprinklerCapMat);
+    const ring = new THREE.Mesh(sprinklerRingGeo, sprinklerBrassMat);
+    ring.position.y = 0.018;
+    base.add(cap, ring);
+
+    const wetRing = new THREE.Mesh(wetSheenGeo, wetSheenMat);
+    wetRing.position.y = 0.012;
+    base.add(wetRing);
+
+    const riser = new THREE.Group();
+    riser.position.y = 0.30;
+    const stem = new THREE.Mesh(sprinklerStemGeo, sprinklerStemMat);
+    stem.position.y = -0.14;
+    riser.add(stem);
+
+    const turret = new THREE.Group();
+    turret.position.y = 0.04;
+    const headMesh = new THREE.Mesh(sprinklerHeadGeo, sprinklerBrassMat);
+    const nozzle = new THREE.Mesh(sprinklerNozzleGeo, sprinklerBrassMat);
+    turret.add(headMesh, nozzle);
+
+    const jetGroup = new THREE.Group();
+    jetGroup.position.set(0.16, 0.08, 0);
+    const mainJet = new THREE.Mesh(mainJetGeo, mainJetMat);
+    const secJet = new THREE.Mesh(secondaryMistGeo, secondaryMistMat);
+    jetGroup.add(mainJet, secJet);
+    turret.add(jetGroup);
+
+    riser.add(turret);
+    base.add(riser);
+
+    sprinklerRigs.push({
+      riser,
+      turret,
+      jetGroup,
+      wetRing,
+      spinSpeed: sp.spinSpeed,
+      phase: sp.phase,
+    });
+  }
+
+  // GPU-animated fine water droplets & delicate mist across the 4 sprinklers
+  const DROPLETS_PER_HEAD = 52;
+  const totalDroplets = SPRINKLER_SPECS.length * DROPLETS_PER_HEAD;
+  const dropPositions = new Float32Array(totalDroplets * 3);
+  const dropSpins = new Float32Array(totalDroplets * 2);
+  const dropParams = new Float32Array(totalDroplets * 4);
+  const dropSizes = new Float32Array(totalDroplets);
+
+  let dpIdx = 0;
+  for (let sIdx = 0; sIdx < SPRINKLER_SPECS.length; sIdx++) {
+    const sp = SPRINKLER_SPECS[sIdx];
+    for (let k = 0; k < DROPLETS_PER_HEAD; k++) {
+      const seed = (sIdx * 997 + k * 313) % 10000;
+      const r1 = ((seed * 17) % 1000) / 1000;
+      const r2 = ((seed * 41 + 123) % 1000) / 1000;
+      const r3 = ((seed * 73 + 457) % 1000) / 1000;
+      const r4 = ((seed * 97 + 789) % 1000) / 1000;
+
+      dropPositions[dpIdx * 3] = sp.x;
+      dropPositions[dpIdx * 3 + 1] = 0.38;
+      dropPositions[dpIdx * 3 + 2] = sp.z;
+
+      dropSpins[dpIdx * 2] = sp.spinSpeed;
+      dropSpins[dpIdx * 2 + 1] = sp.phase;
+
+      // lifeOffset (0..1), throwRange (1.6..5.0m), launchUpVelocity (2.6..4.8), lateralMistSpread (-1..1)
+      dropParams[dpIdx * 4] = r1;
+      dropParams[dpIdx * 4 + 1] = 1.6 + r2 * 3.4;
+      dropParams[dpIdx * 4 + 2] = 2.6 + r3 * 2.2;
+      dropParams[dpIdx * 4 + 3] = (r4 - 0.5) * 2.0;
+
+      dropSizes[dpIdx] = 1.3 + r2 * 1.4;
+      dpIdx++;
+    }
+  }
+
+  const waterDropsGeo = track(new THREE.BufferGeometry());
+  waterDropsGeo.setAttribute('position', new THREE.BufferAttribute(dropPositions, 3));
+  waterDropsGeo.setAttribute('aSpin', new THREE.BufferAttribute(dropSpins, 2));
+  waterDropsGeo.setAttribute('aParams', new THREE.BufferAttribute(dropParams, 4));
+  waterDropsGeo.setAttribute('aSize', new THREE.BufferAttribute(dropSizes, 1));
+
+  const waterTimeUniform = { value: 0 };
+  const waterLiftUniform = { value: 1 };
+
+  const waterDropsMat = track(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uWaterTime: waterTimeUniform,
+        uLift: waterLiftUniform,
+      },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        attribute vec2 aSpin;
+        attribute vec4 aParams;
+        attribute float aSize;
+        uniform float uWaterTime;
+        uniform float uLift;
+        varying float vAlpha;
+        varying float vSparkle;
+
+        void main() {
+          float rate = 0.85;
+          float age = fract(uWaterTime * rate + aParams.x);
+          float launchTime = uWaterTime - age / rate;
+          float yaw = launchTime * aSpin.x + aSpin.y;
+
+          float dist = aParams.y * age * uLift;
+          float upY = (aParams.z * age - 4.6 * age * age) * uLift;
+          float mistSpread = age * age * 0.62 * aParams.w;
+
+          float cy = cos(yaw);
+          float sy = sin(yaw);
+          vec3 worldPos = position + vec3(
+            dist * cy + mistSpread * sy,
+            max(upY, -0.22),
+            -dist * sy + mistSpread * cy
+          );
+
+          vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+
+          float fadeIn = smoothstep(0.0, 0.10, age);
+          float fadeOut = 1.0 - smoothstep(0.68, 1.0, age);
+          vAlpha = fadeIn * fadeOut * uLift * 0.24;
+          vSparkle = 0.72 + 0.28 * sin(uWaterTime * 12.0 + aParams.x * 62.0);
+
+          float perspSize = aSize * (120.0 / max(-mvPosition.z, 1.0));
+          gl_PointSize = clamp(perspSize * (0.75 + 0.45 * age), 1.0, 4.4);
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+        varying float vSparkle;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = smoothstep(0.5, 0.10, d);
+          vec3 col = mix(vec3(0.76, 0.92, 1.0), vec3(0.98, 1.0, 1.0), soft * vSparkle);
+          gl_FragColor = vec4(col, soft * vAlpha);
+        }
+      `,
+    })
+  );
+
+  const waterDropsPoints = new THREE.Points(waterDropsGeo, waterDropsMat);
+  waterDropsPoints.frustumCulled = false;
+  root.add(waterDropsPoints);
+
+  // --- (ii) 2 Detailed Animated Groundskeeping Turf Reel Mowers ---
+  const mowerReelTex = track(createMowerReelTexture());
+  const mowerBodyMat = track(new THREE.MeshStandardMaterial({ color: 0x1a7f42, roughness: 0.36, metalness: 0.22 }));
+  const mowerGoldMat = track(new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.34, metalness: 0.38 }));
+  const mowerDarkMat = track(new THREE.MeshStandardMaterial({ color: 0x18202a, roughness: 0.72, metalness: 0.28 }));
+  const mowerChromeMat = track(new THREE.MeshStandardMaterial({ color: 0xdde6f0, roughness: 0.18, metalness: 0.88 }));
+  const mowerTireMat = track(new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.9, metalness: 0.05 }));
+  const mowerReelMat = track(new THREE.MeshStandardMaterial({ map: mowerReelTex, roughness: 0.32, metalness: 0.65 }));
+  const mowerVestMat = track(new THREE.MeshStandardMaterial({ color: 0xc8f522, roughness: 0.62, metalness: 0.04, emissive: 0x263800 }));
+  const mowerSkinMat = track(new THREE.MeshStandardMaterial({ color: 0xdfb18c, roughness: 0.84, metalness: 0.02 }));
+  const mowerHeadlightMat = track(new THREE.MeshBasicMaterial({ color: 0xfff4c2 }));
+  const mowerFreshTrailMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0x62cf68,
+      transparent: true,
+      opacity: 0.10,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -5,
+    })
+  );
+
+  // Shared mower component geometries
+  const mwChassisGeo = track(new THREE.BoxGeometry(1.32, 0.42, 2.05));
+  const mwHoodGeo = track(new THREE.BoxGeometry(1.18, 0.34, 0.92));
+  const mwDeckGeo = track(new THREE.BoxGeometry(2.24, 0.24, 0.56));
+  const mwCatcherGeo = track(new THREE.BoxGeometry(2.12, 0.36, 0.46));
+  const mwReelGeo = track(new THREE.CylinderGeometry(0.155, 0.155, 2.1, 12));
+  mwReelGeo.rotateZ(Math.PI / 2);
+  const mwRollerGeo = track(new THREE.CylinderGeometry(0.145, 0.145, 2.18, 12));
+  mwRollerGeo.rotateZ(Math.PI / 2);
+  const mwTireGeo = track(new THREE.CylinderGeometry(0.27, 0.27, 0.22, 12));
+  mwTireGeo.rotateZ(Math.PI / 2);
+  const mwHubGeo = track(new THREE.CylinderGeometry(0.14, 0.14, 0.24, 8));
+  mwHubGeo.rotateZ(Math.PI / 2);
+  const mwSeatGeo = track(new THREE.BoxGeometry(0.46, 0.14, 0.44));
+  const mwSeatBackGeo = track(new THREE.BoxGeometry(0.44, 0.42, 0.12));
+  const mwSteerPostGeo = track(new THREE.CylinderGeometry(0.04, 0.05, 0.56, 8));
+  const mwSteerWheelGeo = track(new THREE.TorusGeometry(0.16, 0.025, 6, 12));
+  const mwRollbarPillarGeo = track(new THREE.CylinderGeometry(0.032, 0.032, 1.18, 6));
+  const mwRollbarTopGeo = track(new THREE.CylinderGeometry(0.032, 0.032, 0.98, 6));
+  mwRollbarTopGeo.rotateZ(Math.PI / 2);
+  const mwBeaconGeo = track(new THREE.CylinderGeometry(0.072, 0.085, 0.14, 8));
+  const mwHeadlightGeo = track(new THREE.BoxGeometry(0.18, 0.09, 0.06));
+  const mwTrailGeo = track(new THREE.PlaneGeometry(2.12, 4.8));
+  mwTrailGeo.rotateX(-Math.PI / 2);
+
+  // Groundskeeper operator geometries (high-vis vest + cap + headphones + arms gripping wheel)
+  const opTorsoGeo = track(new THREE.CapsuleGeometry(0.16, 0.28, 5, 8));
+  const opHeadGeo = track(new THREE.SphereGeometry(0.125, 10, 8));
+  const opCapGeo = track(new THREE.SphereGeometry(0.132, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.54));
+  const opArmGeo = track(new THREE.CapsuleGeometry(0.045, 0.34, 4, 6));
+  opArmGeo.rotateX(Math.PI * 0.42);
+  const opEarMuffGeo = track(new THREE.SphereGeometry(0.045, 6, 5));
+
+  interface TurfMowerRig {
+    group: THREE.Group;
+    reel: THREE.Mesh;
+    roller: THREE.Mesh;
+    wheels: THREE.Group[];
+    beaconMat: THREE.MeshBasicMaterial;
+    trail: THREE.Mesh;
+    operator: THREE.Group;
+    curve: THREE.CatmullRomCurve3;
+    parkPos: THREE.Vector3;
+    parkYaw: number;
+    u: number;
+    speedU: number;
+    activeBlend: number;
+    phase: number;
+  }
+
+  const buildMowingSpline = (lanesZ: number[], startLeft: boolean): THREE.CatmullRomCurve3 => {
+    const pts: THREE.Vector3[] = [];
+    const xMin = -32.2;
+    const xMax = 32.2;
+    let goRight = startLeft;
+
+    for (let i = 0; i < lanesZ.length; i++) {
+      const z = lanesZ[i];
+      if (goRight) {
+        pts.push(new THREE.Vector3(xMin, 0.14, z));
+        pts.push(new THREE.Vector3(0, 0.14, z));
+        pts.push(new THREE.Vector3(xMax, 0.14, z));
+        if (i < lanesZ.length - 1) {
+          const nextZ = lanesZ[i + 1];
+          pts.push(new THREE.Vector3(xMax + 2.4, 0.14, (z + nextZ) * 0.5));
+        }
+      } else {
+        pts.push(new THREE.Vector3(xMax, 0.14, z));
+        pts.push(new THREE.Vector3(0, 0.14, z));
+        pts.push(new THREE.Vector3(xMin, 0.14, z));
+        if (i < lanesZ.length - 1) {
+          const nextZ = lanesZ[i + 1];
+          pts.push(new THREE.Vector3(xMin - 2.4, 0.14, (z + nextZ) * 0.5));
+        }
+      }
+      goRight = !goRight;
+    }
+
+    // Smooth return loop along outer flank back to lane 0
+    const lastZ = lanesZ[lanesZ.length - 1];
+    const firstZ = lanesZ[0];
+    const returnX = startLeft ? xMin - 3.2 : xMax + 3.2;
+    pts.push(new THREE.Vector3(returnX, 0.14, (lastZ + firstZ) * 0.5));
+
+    return new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.35);
+  };
+
+  const createGroundskeepingMower = (
+    lanesZ: number[],
+    startLeft: boolean,
+    initialU: number,
+    parkPos: THREE.Vector3,
+    parkYaw: number,
+    phase: number
+  ): TurfMowerRig => {
+    const group = new THREE.Group();
+
+    // Main chassis & rear engine hood
+    const chassis = new THREE.Mesh(mwChassisGeo, mowerBodyMat);
+    chassis.position.set(0, 0.44, -0.05);
+    group.add(chassis);
+
+    const trimStripe = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.36, 0.11, 2.08)),
+      mowerGoldMat
+    );
+    trimStripe.position.set(0, 0.54, -0.05);
+    group.add(trimStripe);
+
+    const rearHood = new THREE.Mesh(mwHoodGeo, mowerBodyMat);
+    rearHood.position.set(0, 0.72, -0.68);
+    group.add(rearHood);
+
+    // Dual front LED headlights
+    for (const sx of [-0.42, 0.42]) {
+      const hl = new THREE.Mesh(mwHeadlightGeo, mowerHeadlightMat);
+      hl.position.set(sx, 0.52, 0.99);
+      group.add(hl);
+    }
+
+    // Wide front helical cylinder cutting deck + spinning blade reel + grass catcher box
+    const deck = new THREE.Mesh(mwDeckGeo, mowerBodyMat);
+    deck.position.set(0, 0.34, 1.24);
+    group.add(deck);
+
+    const reel = new THREE.Mesh(mwReelGeo, mowerReelMat);
+    reel.position.set(0, 0.19, 1.26);
+    group.add(reel);
+
+    const catcher = new THREE.Mesh(mwCatcherGeo, mowerDarkMat);
+    catcher.position.set(0, 0.39, 1.66);
+    group.add(catcher);
+
+    // Gleaming rear chrome turf-striping roller
+    const roller = new THREE.Mesh(mwRollerGeo, mowerChromeMat);
+    roller.position.set(0, 0.16, -1.24);
+    group.add(roller);
+
+    // 4 rotating chunky turf wheels with yellow hubcaps
+    const wheels: THREE.Group[] = [];
+    const wheelCoords: [number, number][] = [
+      [-0.72, 0.62],
+      [0.72, 0.62],
+      [-0.74, -0.68],
+      [0.74, -0.68],
+    ];
+    for (const [wx, wz] of wheelCoords) {
+      const wGroup = new THREE.Group();
+      wGroup.position.set(wx, 0.27, wz);
+      const tire = new THREE.Mesh(mwTireGeo, mowerTireMat);
+      const hub = new THREE.Mesh(mwHubGeo, mowerGoldMat);
+      wGroup.add(tire, hub);
+      group.add(wGroup);
+      wheels.push(wGroup);
+    }
+
+    // Driver cockpit: seat, steering column, wheel, ROPS safety bar & flashing amber warning beacon
+    const seat = new THREE.Mesh(mwSeatGeo, mowerDarkMat);
+    seat.position.set(0, 0.72, -0.05);
+    const seatBack = new THREE.Mesh(mwSeatBackGeo, mowerDarkMat);
+    seatBack.position.set(0, 0.94, -0.25);
+    group.add(seat, seatBack);
+
+    const steerPost = new THREE.Mesh(mwSteerPostGeo, mowerDarkMat);
+    steerPost.position.set(0, 0.86, 0.56);
+    steerPost.rotation.x = -0.35;
+    const steerWheel = new THREE.Mesh(mwSteerWheelGeo, mowerDarkMat);
+    steerWheel.position.set(0, 1.12, 0.45);
+    steerWheel.rotation.x = Math.PI * 0.36;
+    group.add(steerPost, steerWheel);
+
+    for (const sx of [-0.48, 0.48]) {
+      const pillar = new THREE.Mesh(mwRollbarPillarGeo, mowerDarkMat);
+      pillar.position.set(sx, 1.24, -0.34);
+      group.add(pillar);
+    }
+    const topBar = new THREE.Mesh(mwRollbarTopGeo, mowerDarkMat);
+    topBar.position.set(0, 1.82, -0.34);
+    group.add(topBar);
+
+    const beaconMat = track(new THREE.MeshBasicMaterial({ color: 0xffb300 }));
+    const beacon = new THREE.Mesh(mwBeaconGeo, beaconMat);
+    beacon.position.set(0, 1.92, -0.34);
+    group.add(beacon);
+
+    // Sculpted groundskeeper operator in high-vis safety vest, Barça cap & ear defenders
+    const operator = new THREE.Group();
+    operator.position.set(0, 0.78, -0.05);
+    const torso = new THREE.Mesh(opTorsoGeo, mowerVestMat);
+    torso.position.set(0, 0.28, 0);
+    const head = new THREE.Mesh(opHeadGeo, mowerSkinMat);
+    head.position.set(0, 0.64, 0.02);
+    const cap = new THREE.Mesh(opCapGeo, mowerBodyMat);
+    cap.position.set(0, 0.66, 0.02);
+    cap.rotation.x = -0.15;
+    operator.add(torso, head, cap);
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(opArmGeo, mowerVestMat);
+      arm.position.set(side * 0.2, 0.36, 0.22);
+      arm.rotation.y = side * -0.16;
+      const muff = new THREE.Mesh(opEarMuffGeo, mowerGoldMat);
+      muff.position.set(side * 0.13, 0.64, 0.02);
+      operator.add(arm, muff);
+    }
+    group.add(operator);
+
+    // Subtle freshly-mowed bright grass stripe sheen trailing behind the striping roller
+    const trail = new THREE.Mesh(mwTrailGeo, mowerFreshTrailMat);
+    trail.position.set(0, 0.018, -3.65);
+    group.add(trail);
+
+    root.add(group);
+
+    const curve = buildMowingSpline(lanesZ, startLeft);
+    const totalLen = curve.getLength();
+    const speedU = 4.1 / Math.max(totalLen, 1); // ~4.1 m/s authentic turf-mowing pace
+
+    return {
+      group,
+      reel,
+      roller,
+      wheels,
+      beaconMat,
+      trail,
+      operator,
+      curve,
+      parkPos,
+      parkYaw,
+      u: initialU,
+      speedU,
+      activeBlend: 1,
+      phase,
+    };
+  };
+
+  const turfMowers: TurfMowerRig[] = [
+    createGroundskeepingMower(
+      [-20.2, -14.6, -9.0, -3.8],
+      true,
+      0.06,
+      new THREE.Vector3(-36.4, 0.14, -25.8),
+      Math.PI / 2,
+      0.0
+    ),
+    createGroundskeepingMower(
+      [3.8, 9.0, 14.6, 20.2],
+      false,
+      0.52,
+      new THREE.Vector3(36.4, 0.14, 25.8),
+      -Math.PI / 2,
+      2.4
+    ),
+  ];
+
+  // Scratch vectors for GC-free mower motion
+  const _mwPos = new THREE.Vector3();
+  const _mwTan = new THREE.Vector3();
+  const _mwCurr = new THREE.Vector3();
+
+  updatePitchPrep = (elapsedSec: number, dt: number) => {
+    const safeDt = Math.min(dt, 0.05);
+
+    // 1. Pop-up pitch irrigation sprinklers smooth lift, nozzle rotation, flowing jet UV & GPU mist particles
+    const targetLift = sprinklersTargetOn ? 1.0 : 0.0;
+    sprinklerLift += (targetLift - sprinklerLift) * Math.min(1, safeDt * 3.8);
+    if (Math.abs(targetLift - sprinklerLift) < 0.002) sprinklerLift = targetLift;
+
+    waterTimeUniform.value = elapsedSec;
+    waterLiftUniform.value = sprinklerLift;
+    waterDropsPoints.visible = sprinklerLift > 0.01;
+
+    if (sprinklerLift > 0.005) {
+      waterJetTex.offset.x = (waterJetTex.offset.x - safeDt * 2.8) % 1;
+      mainJetMat.opacity = 0.16 * sprinklerLift;
+      secondaryMistMat.opacity = 0.07 * sprinklerLift;
+      wetSheenMat.opacity = 0.045 * sprinklerLift;
+    }
+
+    for (let i = 0; i < sprinklerRigs.length; i++) {
+      const r = sprinklerRigs[i];
+      // Telescopic pop-up from flush ground (0.01) up to 0.20m height
+      r.riser.position.y = 0.01 + sprinklerLift * 0.19;
+      r.turret.rotation.y = elapsedSec * r.spinSpeed + r.phase;
+      r.jetGroup.visible = sprinklerLift > 0.02;
+      r.jetGroup.scale.setScalar(Math.max(0.01, sprinklerLift));
+      r.wetRing.visible = sprinklerLift > 0.02;
+    }
+
+    // 2. Groundskeeping turf reel mowers smoothly mowing stadium stripes (or parking off-touchline when OFF)
+    for (let i = 0; i < turfMowers.length; i++) {
+      const m = turfMowers[i];
+      const targetBlend = mowersTargetOn ? 1.0 : 0.0;
+      m.activeBlend += (targetBlend - m.activeBlend) * Math.min(1, safeDt * 2.2);
+
+      if (mowersTargetOn) {
+        m.u = (m.u + safeDt * m.speedU) % 1;
+        m.curve.getPointAt(m.u, _mwPos);
+        m.curve.getTangentAt(m.u, _mwTan);
+        const targetYaw = Math.atan2(_mwTan.x, _mwTan.z);
+
+        // Smoothly rejoin mowing lane from parked position if just switched ON
+        if (m.activeBlend > 0.96) {
+          m.group.position.copy(_mwPos);
+          m.group.rotation.y = targetYaw;
+        } else {
+          m.group.position.lerp(_mwPos, Math.min(1, safeDt * 3.5));
+          let diff = targetYaw - m.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          m.group.rotation.y += diff * Math.min(1, safeDt * 4.5);
+        }
+
+        // Spin cutting reel, striping roller & all 4 turf wheels
+        m.reel.rotation.x += safeDt * 22.0;
+        m.roller.rotation.x += safeDt * 12.0;
+        for (let w = 0; w < m.wheels.length; w++) {
+          m.wheels[w].rotation.x += safeDt * 11.5;
+        }
+
+        // Gentle vibration bob for operator & flashing amber beacon
+        m.operator.position.y = 0.78 + Math.sin(elapsedSec * 16.0 + m.phase) * 0.012;
+        const flash = Math.sin(elapsedSec * 9.5 + m.phase) > 0.05;
+        m.beaconMat.color.setHex(flash ? 0xffc400 : 0x5c3600);
+        m.trail.visible = true;
+      } else {
+        // Smoothly drive off the pitch to park neatly at the touchline apron
+        _mwCurr.copy(m.parkPos).sub(m.group.position);
+        const dist = _mwCurr.length();
+        if (dist > 0.12) {
+          const step = Math.min(dist, safeDt * 7.5);
+          _mwCurr.normalize();
+          m.group.position.addScaledVector(_mwCurr, step);
+          const driveYaw = Math.atan2(_mwCurr.x, _mwCurr.z);
+          let diff = driveYaw - m.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          m.group.rotation.y += diff * Math.min(1, safeDt * 5.0);
+          for (let w = 0; w < m.wheels.length; w++) {
+            m.wheels[w].rotation.x += safeDt * 10.0;
+          }
+        } else {
+          m.group.position.copy(m.parkPos);
+          let diff = m.parkYaw - m.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          m.group.rotation.y += diff * Math.min(1, safeDt * 4.0);
+        }
+        m.beaconMat.color.setHex(0x4a2e00);
+        m.trail.visible = false;
+      }
+    }
+  };
+  updatePitchPrep(0, 0.016);
 
   // =========================================================
   // 3. THREE-TIER CAMP NOU BOWL, LED RIBBONS & AISLE STRIPS
@@ -3698,47 +4367,138 @@ export function buildArena(
   const detailHitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
 
   // =========================================================
-  // 7B. ANIMATED CHEERING BARÇA & REAL MADRID FANS (SECTION / SEAT VIEW ONLY)
+  // 7B. DETAILED SCULPTED BARÇA & REAL MADRID FANS + WAVING FLAGS (SECTION / SEAT VIEW)
   // =========================================================
-  // Shared low-poly articulated fan geometries (reused across every occupied/booked seat for crisp 60fps performance)
-  const specTorsoGeo = track(new THREE.CylinderGeometry(0.185, 0.145, 0.42, 10));
-  specTorsoGeo.scale(1.18, 1.0, 0.82);
-  // Rotate PI around Y so canvas center x=w/2 faces +Z (pitch front chest) & x=0/w wraps cleanly on back
+  // Shared GPU time uniform driving both close-up waving flag cloth and stadium-wide instanced crowd
+  const crowdTimeUniform = { value: 0 };
+
+  // Sculpted curved athletic human torso (tapered waist -> broad chest -> curved shoulders -> collar)
+  const specTorsoProfile = [
+    new THREE.Vector2(0.01, -0.22),
+    new THREE.Vector2(0.136, -0.205), // jersey hem / hips
+    new THREE.Vector2(0.128, -0.10),  // athletic tapered waist
+    new THREE.Vector2(0.156, 0.025),  // ribcage
+    new THREE.Vector2(0.184, 0.14),   // broad chest / pecs
+    new THREE.Vector2(0.172, 0.195),  // curved shoulder slope
+    new THREE.Vector2(0.095, 0.222),  // collar rim
+    new THREE.Vector2(0.066, 0.226),  // inner collar
+  ];
+  const specTorsoGeo = track(new THREE.LatheGeometry(specTorsoProfile, 14));
+  specTorsoGeo.scale(1.22, 1.0, 0.78);
+  // Rotate PI around Y so canvas center u=0.5 faces +Z (pitch front chest) & u=0/1 wraps cleanly on back
   specTorsoGeo.rotateY(Math.PI);
 
-  const specHeadGeo = track(new THREE.SphereGeometry(0.122, 10, 8));
-  const specHairGeo = track(
-    new THREE.SphereGeometry(0.128, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56)
+  // Sculpted rounded pelvis, neck, shoulder caps & organic capsule limbs + knees + sneakers (1:1 seat-meter scale)
+  const specPelvisGeo = track(new THREE.CapsuleGeometry(0.064, 0.13, 4, 8));
+  specPelvisGeo.rotateZ(Math.PI / 2);
+  specPelvisGeo.scale(1.0, 0.82, 0.92);
+
+  const specNeckGeo = track(new THREE.CylinderGeometry(0.052, 0.064, 0.105, 8));
+  const specShoulderCapGeo = track(new THREE.SphereGeometry(0.064, 8, 7));
+  specShoulderCapGeo.scale(0.95, 1.06, 0.92);
+
+  const specThighGeo = track(new THREE.CapsuleGeometry(0.048, 0.26, 5, 8));
+  specThighGeo.rotateX(Math.PI / 2);
+  const specKneeGeo = track(new THREE.SphereGeometry(0.047, 7, 6));
+  const specCalfGeo = track(new THREE.CapsuleGeometry(0.040, 0.245, 5, 8));
+  const specSneakerGeo = track(new THREE.CapsuleGeometry(0.038, 0.095, 4, 8));
+  specSneakerGeo.rotateX(Math.PI / 2);
+  specSneakerGeo.scale(1.02, 0.78, 1.0);
+
+  // 2-Segment articulated arms: Shoulder Pivot -> Jersey Sleeve -> Elbow Pivot -> Skin Forearm -> Hand
+  const specSleeveGeo = track(new THREE.CapsuleGeometry(0.044, 0.105, 5, 8));
+  specSleeveGeo.translate(0, 0.095, 0);
+  const specForearmGeo = track(new THREE.CapsuleGeometry(0.036, 0.12, 5, 8));
+  specForearmGeo.translate(0, 0.092, 0);
+  const specHandGeo = track(new THREE.SphereGeometry(0.041, 8, 6));
+  specHandGeo.scale(0.92, 1.12, 0.84);
+  specHandGeo.translate(0, 0.202, 0);
+
+  // Recognizable sculpted human head + facial features (ears, nose, eyes, brows, cheering mouth, hair/cap/beard)
+  const specHeadGeo = track(new THREE.SphereGeometry(0.116, 12, 10));
+  specHeadGeo.scale(0.93, 1.12, 0.97);
+  const specEarGeo = track(new THREE.SphereGeometry(0.024, 6, 5));
+  specEarGeo.scale(0.48, 1.25, 0.85);
+  const specNoseGeo = track(new THREE.ConeGeometry(0.017, 0.042, 6));
+  specNoseGeo.rotateX(Math.PI * 0.42);
+  const specEyeGeo = track(new THREE.SphereGeometry(0.0125, 6, 5));
+  const specBrowGeo = track(new THREE.CapsuleGeometry(0.0055, 0.022, 3, 5));
+  specBrowGeo.rotateZ(Math.PI / 2);
+  const specMouthGeo = track(new THREE.SphereGeometry(0.019, 6, 5));
+  specMouthGeo.scale(1.3, 0.78, 0.45);
+  const specSunglassesGeo = track(new THREE.CapsuleGeometry(0.016, 0.092, 3, 6));
+  specSunglassesGeo.rotateZ(Math.PI / 2);
+  specSunglassesGeo.scale(1.0, 0.95, 0.65);
+  const specBeardGeo = track(
+    new THREE.SphereGeometry(0.114, 10, 6, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.56, Math.PI * 0.42)
   );
-  const specCapBrimGeo = track(new THREE.BoxGeometry(0.18, 0.028, 0.13));
-  const specThighGeo = track(new THREE.BoxGeometry(0.115, 0.11, 0.34));
-  const specCalfGeo = track(new THREE.BoxGeometry(0.098, 0.28, 0.1));
-  // Arm parts extend upward (+Y) from shoulder pivot (0, 0, 0) for natural raised cheering motions
-  const specSleeveGeo = track(new THREE.CylinderGeometry(0.052, 0.058, 0.16, 6));
-  specSleeveGeo.translate(0, 0.08, 0);
-  const specForearmGeo = track(new THREE.CylinderGeometry(0.041, 0.046, 0.19, 6));
-  specForearmGeo.translate(0, 0.25, 0);
-  const specFistGeo = track(new THREE.SphereGeometry(0.048, 7, 6));
-  specFistGeo.translate(0, 0.36, 0);
-  const specNeckScarfGeo = track(new THREE.TorusGeometry(0.125, 0.032, 6, 12));
+  specBeardGeo.scale(0.95, 1.1, 0.98);
+
+  // Varied natural hairstyles & curved club baseball cap
+  const specShortHairGeo = track(
+    new THREE.SphereGeometry(0.123, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.60)
+  );
+  specShortHairGeo.scale(0.96, 1.1, 1.0);
+  const specPonytailGeo = track(new THREE.SphereGeometry(0.056, 8, 6));
+  specPonytailGeo.scale(0.94, 1.15, 1.2);
+  const specCurlySideGeo = track(new THREE.SphereGeometry(0.058, 7, 6));
+  const specCapDomeGeo = track(
+    new THREE.SphereGeometry(0.124, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.52)
+  );
+  specCapDomeGeo.scale(0.96, 1.06, 1.0);
+  const specCapBrimGeo = track(
+    new THREE.CylinderGeometry(0.106, 0.122, 0.016, 10, 1, false, -0.68, 1.36)
+  );
+  specCapBrimGeo.scale(1.0, 1.0, 1.22);
+  const specCapBtnGeo = track(new THREE.SphereGeometry(0.014, 6, 5));
+
+  // Accessories: collar scarf, sculpted wavy overhead scarf, smartphone (for filming gesture), & tall stadium flag
+  const specNeckScarfGeo = track(new THREE.TorusGeometry(0.112, 0.028, 7, 14));
   specNeckScarfGeo.rotateX(Math.PI / 2);
-  const specHeldScarfGeo = track(new THREE.BoxGeometry(0.64, 0.115, 0.024));
+
+  // Subdivided gently arched scarf banner so overhead club scarves look like soft fabric instead of rigid bars
+  const specHeldScarfGeo = track(new THREE.PlaneGeometry(0.68, 0.135, 10, 2));
+  {
+    const posAttr = specHeldScarfGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const px = posAttr.getX(i);
+      const t = px / 0.34; // -1..1
+      posAttr.setY(i, posAttr.getY(i) - 0.022 * (1 - t * t));
+      posAttr.setZ(i, Math.sin(t * Math.PI * 1.5) * 0.018);
+    }
+    specHeldScarfGeo.computeVertexNormals();
+  }
+
+  // Smartphone prop for fans filming the Camp Nou atmosphere
+  const specPhoneBodyGeo = track(new THREE.BoxGeometry(0.056, 0.105, 0.01));
+  const specPhoneScreenGeo = track(new THREE.PlaneGeometry(0.048, 0.092));
+
+  // Close-up giant waving stadium flag geometry (hoist pinned at x=0, flying outward along +X)
+  const CLOSE_FLAG_W = 1.36;
+  const CLOSE_FLAG_H = 0.86;
+  const specFlagPoleGeo = track(new THREE.CylinderGeometry(0.012, 0.017, 1.98, 7));
+  specFlagPoleGeo.translate(0, 0.86, 0);
+  const specFlagFinialGeo = track(new THREE.SphereGeometry(0.026, 7, 6));
+  specFlagFinialGeo.translate(0, 1.86, 0);
+  const specFlagClothGeo = track(new THREE.PlaneGeometry(CLOSE_FLAG_W, CLOSE_FLAG_H, 12, 6));
+  specFlagClothGeo.translate(CLOSE_FLAG_W * 0.5, 1.83 - CLOSE_FLAG_H * 0.5, 0);
 
   const specPantsPalette = [0x171d29, 0x202a3c, 0x2a2523, 0x12151a, 0x2e3748, 0x1b263b];
+  const specSneakerPalette = [0xf2f5fa, 0x1d2536, 0xa50044, 0x004d98, 0x2b303a, 0xe8edf5];
   const specSkinPalette = [0xefc5a6, 0xd8a682, 0xb87f5a, 0x8f5d3c, 0x663e26, 0xe2c1a4];
-  const specHairPalette = [0x181311, 0x332015, 0x5c3a22, 0x9c763e, 0x6b2a19, 0x241d1a];
+  const specHairPalette = [0x181311, 0x332015, 0x5c3a22, 0x9c763e, 0x6b2a19, 0x241d1a, 0xb89658];
   const specCapPalette = [0x004d98, 0xa50044, 0xf2f5fa, 0x121d3b, 0xf2b705];
 
   const specMatCache = new Map<number, THREE.MeshStandardMaterial>();
-  const getSpecMat = (hex: number, roughness = 0.86) => {
-    const key = hex * 10 + Math.round(roughness * 10);
+  const getSpecMat = (hex: number, roughness = 0.86, metalness = 0.04) => {
+    const key = hex * 100 + Math.round(roughness * 10) * 10 + Math.round(metalness * 10);
     let mat = specMatCache.get(key);
     if (!mat) {
       mat = track(
         new THREE.MeshStandardMaterial({
           color: hex,
           roughness,
-          metalness: 0.04,
+          metalness,
         })
       );
       specMatCache.set(key, mat);
@@ -3746,18 +4506,54 @@ export function buildArena(
     return mat;
   };
 
-  // Lazy-created authentic Barça & Real Madrid jersey + overhead scarf materials (0ms cost during aerial overview!)
+  const specEyeMat = track(new THREE.MeshStandardMaterial({ color: 0x131114, roughness: 0.28, metalness: 0.1 }));
+  const specMouthMat = track(new THREE.MeshStandardMaterial({ color: 0x4b1d1c, roughness: 0.72, metalness: 0.02 }));
+  const specGlassesMat = track(new THREE.MeshStandardMaterial({ color: 0x0c1118, roughness: 0.16, metalness: 0.72 }));
+  const specPhoneBodyMat = track(new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.3, metalness: 0.65 }));
+  const specPhoneScreenMat = track(new THREE.MeshBasicMaterial({ color: 0x9ee8c0 }));
+  const specFlagPoleMat = track(new THREE.MeshStandardMaterial({ color: 0xe6ecf5, roughness: 0.32, metalness: 0.38 }));
+  const specFlagFinialMat = track(new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.28, metalness: 0.75 }));
+
+  // Lazy-created authentic Barça & Real Madrid jersey, scarf & rippling cloth flag materials
   let fanKitMaterials: Record<FanKitVariant, { torso: THREE.MeshStandardMaterial; sleeveHex: number; club: 'barca' | 'madrid' }> | null = null;
   let fanScarfMaterials: Record<'barca' | 'madrid', THREE.MeshStandardMaterial> | null = null;
+  let closeFlagMaterials: Record<StadiumFlagVariant, THREE.MeshStandardMaterial> | null = null;
+  let flagTexturesCache: Record<StadiumFlagVariant, THREE.CanvasTexture> | null = null;
+
+  const applyCloseFlagClothShader = (mat: THREE.MeshStandardMaterial, variant: string) => {
+    mat.customProgramCacheKey = () => `campNouCloseFlagClothV1_${variant}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCrowdTime = crowdTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uCrowdTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          {
+            float pin = smoothstep(0.0, 0.18, uv.x);
+            float fPhase = modelMatrix[3].x * 0.73 + modelMatrix[3].z * 0.91;
+            float wt = uCrowdTime * 6.4 + fPhase;
+            float wave1 = sin(uv.x * 6.8 - wt) * 0.15 * pin;
+            float wave2 = sin(uv.x * 11.4 - wt * 1.48 + uv.y * 2.5) * 0.055 * pin;
+            transformed.z += wave1 + wave2;
+            transformed.y += sin(uv.x * 4.4 - wt * 0.85) * 0.048 * pin - 0.075 * uv.x * uv.x;
+          }`
+        );
+    };
+  };
 
   const ensureFanKitMaterials = () => {
-    if (fanKitMaterials && fanScarfMaterials) return;
+    if (fanKitMaterials && fanScarfMaterials && closeFlagMaterials && flagTexturesCache) return;
     const makeKit = (variant: FanKitVariant, sleeveHex: number, club: 'barca' | 'madrid') => {
       const tex = track(createFanJerseyTexture(variant));
       const torso = track(
         new THREE.MeshStandardMaterial({
           map: tex,
-          roughness: 0.78,
+          roughness: 0.76,
           metalness: 0.04,
         })
       );
@@ -3778,32 +4574,72 @@ export function buildArena(
       barca: track(
         new THREE.MeshStandardMaterial({
           map: barcaScarfTex,
-          roughness: 0.85,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
           metalness: 0.02,
         })
       ),
       madrid: track(
         new THREE.MeshStandardMaterial({
           map: madridScarfTex,
-          roughness: 0.85,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
           metalness: 0.02,
         })
       ),
     };
+
+    flagTexturesCache = {
+      barca_blaugrana: track(createStadiumFlagTexture('barca_blaugrana')),
+      barca_senyera: track(createStadiumFlagTexture('barca_senyera')),
+      barca_ultras: track(createStadiumFlagTexture('barca_ultras')),
+      madrid_white: track(createStadiumFlagTexture('madrid_white')),
+    };
+
+    const makeCloseFlagMat = (variant: StadiumFlagVariant) => {
+      const mat = track(
+        new THREE.MeshStandardMaterial({
+          map: flagTexturesCache![variant],
+          side: THREE.DoubleSide,
+          roughness: 0.62,
+          metalness: 0.04,
+        })
+      );
+      applyCloseFlagClothShader(mat, variant);
+      return mat;
+    };
+
+    closeFlagMaterials = {
+      barca_blaugrana: makeCloseFlagMat('barca_blaugrana'),
+      barca_senyera: makeCloseFlagMat('barca_senyera'),
+      barca_ultras: makeCloseFlagMat('barca_ultras'),
+      madrid_white: makeCloseFlagMat('madrid_white'),
+    };
   };
 
-  type CheerStyle = 'pumpBoth' | 'scarfWave' | 'clapCheer' | 'fistPump';
+  type CheerStyle =
+    | 'flagWave'
+    | 'scarfWave'
+    | 'standRoar'
+    | 'clapCheer'
+    | 'fistPump'
+    | 'phoneRecord'
+    | 'chantPoint';
 
   interface CheeringFanAnim {
     upper: THREE.Group;
     leftArm: THREE.Group;
     rightArm: THREE.Group;
+    leftElbow: THREE.Group;
+    rightElbow: THREE.Group;
     headGroup: THREE.Group;
     heldScarf: THREE.Mesh | null;
+    flagPivot: THREE.Group | null;
     style: CheerStyle;
     phase: number;
     speed: number;
     energy: number;
+    baseUpperY: number;
     baseLeanX: number;
     baseHeadYaw: number;
     dominantSide: number;
@@ -3825,7 +4661,8 @@ export function buildArena(
     seatId: string,
     isUserBooked: boolean,
     rowIdx: number,
-    seatIdx: number
+    seatIdx: number,
+    isVipSection: boolean
   ): { group: THREE.Group; anim: CheeringFanAnim } {
     ensureFanKitMaterials();
     const h = hashSeed(seatId);
@@ -3852,117 +4689,269 @@ export function buildArena(
     const kit = fanKitMaterials![kitVariant];
     const isMadrid = kit.club === 'madrid';
     const pantsHex = isMadrid && ((h >>> 7) % 100) < 42 ? 0xe8edf5 : pick(specPantsPalette, 4);
+    const sneakerHex = pick(specSneakerPalette, 5);
     const skinHex = pick(specSkinPalette, 8);
     const hairHex = pick(specHairPalette, 12);
-    const hasCap = ((h >>> 16) % 100) < 22;
+    const hairRoll = (h >>> 16) % 100;
+    const hairStyle: 'cap' | 'ponytail' | 'curly' | 'short' =
+      hairRoll < 22 ? 'cap' : hairRoll < 44 ? 'ponytail' : hairRoll < 64 ? 'curly' : 'short';
+    const hasSunglasses = ((h >>> 18) % 100) < 16;
+    const hasBeard = hairStyle !== 'ponytail' && ((h >>> 21) % 100) < 28;
     const hasNeckScarf = ((h >>> 20) % 100) < 28;
 
-    // Pick lively cheering animation style
+    // Pick 1 of 7 lively, varied human cheering gestures (flags kept tasteful & sparse so crowd and pitch view stay clean)
     const styleRoll = (h >>> 11) % 100;
-    let style: CheerStyle = 'pumpBoth';
+    let style: CheerStyle = 'standRoar';
     if (isUserBooked) {
-      style = styleRoll < 55 ? 'scarfWave' : 'pumpBoth';
-    } else if (styleRoll < 44) {
-      style = 'pumpBoth';
-    } else if (styleRoll < 66) {
+      if (rowIdx >= 1 && styleRoll < 10) style = 'flagWave';
+      else if (styleRoll < 52) style = 'scarfWave';
+      else style = 'standRoar';
+    } else if (rowIdx >= 1 && styleRoll < 4) {
+      style = 'flagWave';
+    } else if (styleRoll < 22) {
       style = 'scarfWave';
-    } else if (styleRoll < 86) {
+    } else if (styleRoll < 40) {
+      style = 'standRoar';
+    } else if (styleRoll < 57) {
       style = 'clapCheer';
-    } else {
+    } else if (styleRoll < 73) {
       style = 'fistPump';
+    } else if (styleRoll < 86) {
+      style = 'phoneRecord';
+    } else {
+      style = 'chantPoint';
     }
 
+    const dominantSide = (h & 1) === 0 ? 1 : -1;
     const person = new THREE.Group();
-    person.scale.setScalar(0.88);
-    person.position.set(0, 0.02, -0.04);
     const heightScale = 0.93 + ((h >>> 22) % 15) / 100;
-    const widthScale = 0.94 + ((h >>> 26) % 13) / 100;
-    const baseLeanX = 0.06 + (((h >>> 3) % 10) / 100); // enthusiastic forward lean toward pitch
+    const widthScale = 0.93 + ((h >>> 26) % 14) / 100;
+    const baseLeanX = 0.05 + (((h >>> 3) % 8) / 100);
+
+    // Exact chair surface clearance so pelvis & thighs sit ON TOP of cushion and knees/calves/sneakers sit cleanly IN FRONT
+    const cushionTopY = isVipSection ? 0.378 : 0.348;
+    const cushionFrontZ = isVipSection ? 0.338 : 0.292;
+    const hipZ = -0.005;
+    const kneeZ = cushionFrontZ + 0.056;
+    const kneeY = cushionTopY + 0.048;
+    const ankleY = 0.064;
+    const ankleZ = kneeZ + 0.016;
+    const baseUpperY = cushionTopY + 0.072;
 
     const torsoMat = kit.torso;
-    const sleeveMat = getSpecMat(kit.sleeveHex, 0.8);
+    const sleeveMat = getSpecMat(kit.sleeveHex, 0.78);
     const pantsMat = getSpecMat(pantsHex, 0.9);
-    const skinMat = getSpecMat(skinHex, 0.86);
+    const sneakerMat = getSpecMat(sneakerHex, 0.55);
+    const skinMat = getSpecMat(skinHex, 0.84);
     const hairMat = getSpecMat(hairHex, 0.92);
 
-    // Seated thighs & calves
+    // Seated pelvis resting squarely ON top of cushion (zero sink-through)
+    const pelvis = new THREE.Mesh(specPelvisGeo, pantsMat);
+    pelvis.position.set(0, cushionTopY + 0.050, hipZ);
+    person.add(pelvis);
+
+    const thighSpanZ = kneeZ - hipZ;
+    const calfSpanY = kneeY - ankleY;
     for (const side of [-1, 1]) {
       const thigh = new THREE.Mesh(specThighGeo, pantsMat);
-      thigh.position.set(side * 0.1, 0.37, 0.1);
+      thigh.position.set(side * 0.095, cushionTopY + 0.050, (hipZ + kneeZ) * 0.5);
+      thigh.scale.set(1, 1, thighSpanZ / 0.356);
+      thigh.rotation.y = side * 0.04;
       person.add(thigh);
 
+      const knee = new THREE.Mesh(specKneeGeo, pantsMat);
+      knee.position.set(side * 0.096, kneeY, kneeZ);
+      person.add(knee);
+
       const calf = new THREE.Mesh(specCalfGeo, pantsMat);
-      calf.position.set(side * 0.1, 0.2, 0.24);
+      calf.position.set(side * 0.097, (kneeY + ankleY) * 0.5, (kneeZ + ankleZ) * 0.5);
+      calf.scale.set(1, calfSpanY / 0.31, 1);
+      calf.rotation.x = -0.05;
       person.add(calf);
+
+      const sneaker = new THREE.Mesh(specSneakerGeo, sneakerMat);
+      sneaker.position.set(side * 0.099, 0.032, ankleZ + 0.044);
+      person.add(sneaker);
     }
 
-    // Animated upper body assembly
+    // Animated sculpted upper body assembly anchored cleanly to seated hips
     const upper = new THREE.Group();
-    upper.position.set(0, 0.4, -0.03);
+    upper.position.set(0, baseUpperY, hipZ);
     upper.rotation.x = baseLeanX;
-    upper.scale.set(widthScale, heightScale, 1);
+    upper.scale.set(0.88 * widthScale, 0.88 * heightScale, 0.88);
 
     const torso = new THREE.Mesh(specTorsoGeo, torsoMat);
     torso.position.set(0, 0.22, 0);
     upper.add(torso);
 
-    // Articulated cheering left & right arms (shoulder pivot -> jersey sleeve -> skin forearm -> fist)
-    const buildArm = (side: -1 | 1) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.215, 0.36, 0.01);
-      const sleeve = new THREE.Mesh(specSleeveGeo, sleeveMat);
-      const forearm = new THREE.Mesh(specForearmGeo, skinMat);
-      const fist = new THREE.Mesh(specFistGeo, skinMat);
-      pivot.add(sleeve, forearm, fist);
-      upper.add(pivot);
-      return pivot;
-    };
-    const leftArm = buildArm(-1);
-    const rightArm = buildArm(1);
+    const neck = new THREE.Mesh(specNeckGeo, skinMat);
+    neck.position.set(0, 0.455, 0.006);
+    upper.add(neck);
 
-    // Optional overhead raised club scarf (BARÇA / MADRID) held high by cheering fans
+    // 2-Segment articulated cheering arms (Shoulder -> Cap + Capsule Sleeve -> Elbow Pivot -> Forearm -> Hand)
+    const buildArm = (side: -1 | 1) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.218, 0.365, 0.0);
+
+      const cap = new THREE.Mesh(specShoulderCapGeo, sleeveMat);
+      const sleeve = new THREE.Mesh(specSleeveGeo, sleeveMat);
+
+      const elbow = new THREE.Group();
+      elbow.position.set(0, 0.185, 0);
+      const forearm = new THREE.Mesh(specForearmGeo, skinMat);
+      const hand = new THREE.Mesh(specHandGeo, skinMat);
+      elbow.add(forearm, hand);
+
+      shoulder.add(cap, sleeve, elbow);
+      upper.add(shoulder);
+      return { shoulder, elbow };
+    };
+    const leftRig = buildArm(-1);
+    const rightRig = buildArm(1);
+
+    // Smartphone filming prop attached directly inside dominant hand for 'phoneRecord' gesture
+    if (style === 'phoneRecord') {
+      const phoneGroup = new THREE.Group();
+      phoneGroup.position.set(0, 0.235, 0.035);
+      phoneGroup.rotation.x = -0.25;
+      const body = new THREE.Mesh(specPhoneBodyGeo, specPhoneBodyMat);
+      const screen = new THREE.Mesh(specPhoneScreenGeo, specPhoneScreenMat);
+      screen.position.z = -0.0056; // screen faces back toward fan while camera faces pitch
+      screen.rotation.y = Math.PI;
+      phoneGroup.add(body, screen);
+      (dominantSide > 0 ? rightRig.elbow : leftRig.elbow).add(phoneGroup);
+    }
+
+    // Giant waving stadium flag gripped on tall fiberglass flagpole for 'flagWave' gesture
+    let flagPivot: THREE.Group | null = null;
+    if (style === 'flagWave') {
+      let flagVariant: StadiumFlagVariant;
+      if (isMadrid) {
+        flagVariant = 'madrid_white';
+      } else {
+        const fRoll = (h >>> 13) % 100;
+        flagVariant =
+          fRoll < 48 ? 'barca_blaugrana' : fRoll < 78 ? 'barca_senyera' : 'barca_ultras';
+      }
+      flagPivot = new THREE.Group();
+      flagPivot.position.set(dominantSide * 0.13, 0.43, 0.15);
+      const pole = new THREE.Mesh(specFlagPoleGeo, specFlagPoleMat);
+      const finial = new THREE.Mesh(specFlagFinialGeo, specFlagFinialMat);
+      const cloth = new THREE.Mesh(specFlagClothGeo, closeFlagMaterials![flagVariant]);
+      cloth.frustumCulled = false;
+      flagPivot.add(pole, finial, cloth);
+      upper.add(flagPivot);
+    }
+
+    // Overhead raised club scarf (BARÇA / MADRID) held high between both hands
     let heldScarf: THREE.Mesh | null = null;
     if (style === 'scarfWave') {
       heldScarf = new THREE.Mesh(specHeldScarfGeo, fanScarfMaterials![kit.club]);
-      heldScarf.position.set(0, 0.72, 0.08);
+      heldScarf.position.set(0, 0.72, 0.09);
       upper.add(heldScarf);
     }
 
     // Optional matchday scarf wrapped around collar
     if (hasNeckScarf && !heldScarf) {
       const collarHex = isMadrid ? 0xf2f5fa : ((h >>> 5) % 2 === 0 ? 0xa50044 : 0x004d98);
-      const scarf = new THREE.Mesh(specNeckScarfGeo, getSpecMat(collarHex, 0.75));
-      scarf.position.set(0, 0.41, 0.01);
+      const scarf = new THREE.Mesh(specNeckScarfGeo, getSpecMat(collarHex, 0.76));
+      scarf.position.set(0, 0.422, 0.008);
       upper.add(scarf);
     }
 
-    // Head looking toward pitch action
+    // Recognizable sculpted human head & expressive face looking toward pitch
     const headGroup = new THREE.Group();
-    const baseHeadYaw = (((h >>> 6) % 100) / 100 - 0.5) * 0.38;
-    headGroup.position.set(0, 0.54, 0.02);
+    const baseHeadYaw = (((h >>> 6) % 100) / 100 - 0.5) * 0.36;
+    headGroup.position.set(0, 0.565, 0.018);
     headGroup.rotation.y = baseHeadYaw;
-    headGroup.rotation.x = 0.04;
+    headGroup.rotation.x = 0.03;
 
     const head = new THREE.Mesh(specHeadGeo, skinMat);
     headGroup.add(head);
 
-    if (hasCap) {
+    // Ears & sculpted nose
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(specEarGeo, skinMat);
+      ear.position.set(side * 0.109, -0.004, -0.006);
+      headGroup.add(ear);
+    }
+    const nose = new THREE.Mesh(specNoseGeo, skinMat);
+    nose.position.set(0, -0.006, 0.112);
+    headGroup.add(nose);
+
+    // Eyes / sunglasses & eyebrows
+    if (hasSunglasses) {
+      const shades = new THREE.Mesh(specSunglassesGeo, specGlassesMat);
+      shades.position.set(0, 0.02, 0.102);
+      headGroup.add(shades);
+    } else {
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(specEyeGeo, specEyeMat);
+        eye.position.set(side * 0.038, 0.02, 0.103);
+        headGroup.add(eye);
+
+        const brow = new THREE.Mesh(specBrowGeo, hairMat);
+        brow.position.set(side * 0.039, 0.044, 0.104);
+        brow.rotation.z = side * -0.1;
+        headGroup.add(brow);
+      }
+    }
+
+    // Cheering mouth + optional beard
+    const mouth = new THREE.Mesh(specMouthGeo, specMouthMat);
+    mouth.position.set(0, -0.052, 0.102);
+    headGroup.add(mouth);
+
+    if (hasBeard) {
+      const beard = new THREE.Mesh(specBeardGeo, hairMat);
+      beard.position.set(0, -0.008, 0.005);
+      headGroup.add(beard);
+    }
+
+    // Distinct hairstyles & curved club cap
+    if (hairStyle === 'cap') {
       const capHex = isMadrid
         ? ((h >>> 14) % 2 === 0 ? 0xf2f5fa : 0x121d3b)
         : pick(specCapPalette, 14);
-      const capMat = getSpecMat(capHex, 0.72);
-      const cap = new THREE.Mesh(specHairGeo, capMat);
-      cap.position.y = 0.018;
-      cap.rotation.x = -0.14;
-      headGroup.add(cap);
+      const capMat = getSpecMat(capHex, 0.68);
+      const capDome = new THREE.Mesh(specCapDomeGeo, capMat);
+      capDome.position.y = 0.02;
+      capDome.rotation.x = -0.14;
+      headGroup.add(capDome);
 
       const brim = new THREE.Mesh(specCapBrimGeo, capMat);
-      brim.position.set(0, 0.04, 0.125);
-      brim.rotation.x = 0.12;
+      brim.position.set(0, 0.046, 0.05);
+      brim.rotation.x = 0.1;
       headGroup.add(brim);
+
+      const btn = new THREE.Mesh(specCapBtnGeo, capMat);
+      btn.position.set(0, 0.148, -0.015);
+      headGroup.add(btn);
+    } else if (hairStyle === 'ponytail') {
+      const crown = new THREE.Mesh(specShortHairGeo, hairMat);
+      crown.position.y = 0.014;
+      crown.rotation.x = -0.24;
+      headGroup.add(crown);
+
+      const pony = new THREE.Mesh(specPonytailGeo, hairMat);
+      pony.position.set(0, 0.026, -0.132);
+      pony.rotation.x = -0.35;
+      headGroup.add(pony);
+    } else if (hairStyle === 'curly') {
+      const crown = new THREE.Mesh(specShortHairGeo, hairMat);
+      crown.position.y = 0.026;
+      crown.scale.set(1.07, 1.08, 1.06);
+      crown.rotation.x = -0.18;
+      headGroup.add(crown);
+
+      for (const side of [-1, 1]) {
+        const puff = new THREE.Mesh(specCurlySideGeo, hairMat);
+        puff.position.set(side * 0.088, 0.068, -0.02);
+        headGroup.add(puff);
+      }
     } else {
-      const hair = new THREE.Mesh(specHairGeo, hairMat);
-      hair.position.y = 0.012;
+      const hair = new THREE.Mesh(specShortHairGeo, hairMat);
+      hair.position.y = 0.014;
       hair.rotation.x = -0.22;
       headGroup.add(hair);
     }
@@ -3972,17 +4961,21 @@ export function buildArena(
 
     const anim: CheeringFanAnim = {
       upper,
-      leftArm,
-      rightArm,
+      leftArm: leftRig.shoulder,
+      rightArm: rightRig.shoulder,
+      leftElbow: leftRig.elbow,
+      rightElbow: rightRig.elbow,
       headGroup,
       heldScarf,
+      flagPivot,
       style,
       phase: ((h >>> 9) % 628) / 100,
-      speed: 3.6 + ((h >>> 15) % 24) / 10, // 3.6 to 5.9 rad/s natural cheer tempo
+      speed: 3.4 + ((h >>> 15) % 24) / 10,
       energy: 0.78 + ((h >>> 19) % 35) / 100,
+      baseUpperY,
       baseLeanX,
       baseHeadYaw,
-      dominantSide: (h & 1) === 0 ? 1 : -1,
+      dominantSide,
       waveOffset: rowIdx * 0.42 + seatIdx * 0.14,
     };
 
@@ -3990,10 +4983,9 @@ export function buildArena(
   }
 
   // =========================================================
-  // 7C. STADIUM-WIDE GPU-ANIMATED CHEERING CROWD (ALL OTHER SECTIONS)
+  // 7C. STADIUM-WIDE SCULPTED GPU CROWD + GIANT WAVING FLAGS (ALL OTHER SECTIONS)
   // =========================================================
-  // Lazy-built on first section/seat zoom; hidden in aerial overview so overview stays crisp & instant.
-  const crowdTimeUniform = { value: 0 };
+  // Lazy-built on first section/seat zoom; completely hidden in aerial overview so overview stays crisp & instant.
   let stadiumCrowdGroup: THREE.Group | null = null;
 
   interface StadiumCrowdSeatRec {
@@ -4009,9 +5001,13 @@ export function buildArena(
     bucket: 'barca' | 'senyera' | 'madrid';
     bucketIdx: number;
     headIdx: number;
+    hairIdx: number;
     armsIdx: number;
     scarfClub: 'barca' | 'madrid' | null;
     scarfIdx: number;
+    flagVariant: StadiumFlagVariant | null;
+    flagIdx: number;
+    poleIdx: number;
     visible: boolean;
   }
 
@@ -4020,9 +5016,15 @@ export function buildArena(
   let crowdSenyeraInst: THREE.InstancedMesh | null = null;
   let crowdMadridInst: THREE.InstancedMesh | null = null;
   let crowdHeadInst: THREE.InstancedMesh | null = null;
+  let crowdHairInst: THREE.InstancedMesh | null = null;
   let crowdArmsInst: THREE.InstancedMesh | null = null;
   let crowdBarcaScarfInst: THREE.InstancedMesh | null = null;
   let crowdMadridScarfInst: THREE.InstancedMesh | null = null;
+  let crowdFlagPoleInst: THREE.InstancedMesh | null = null;
+  let crowdBarcaFlagInst: THREE.InstancedMesh | null = null;
+  let crowdSenyeraFlagInst: THREE.InstancedMesh | null = null;
+  let crowdUltrasFlagInst: THREE.InstancedMesh | null = null;
+  let crowdMadridFlagInst: THREE.InstancedMesh | null = null;
 
   const mergeCrowdGeometries = (geos: THREE.BufferGeometry[]): THREE.BufferGeometry => {
     const parts = geos.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -4051,7 +5053,7 @@ export function buildArena(
   };
 
   const applyCrowdCheerShader = (mat: THREE.MeshStandardMaterial, suffix: string) => {
-    mat.customProgramCacheKey = () => `campNouCrowdCheerV1_${suffix}`;
+    mat.customProgramCacheKey = () => `campNouCrowdCheerV2_${suffix}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCrowdTime = crowdTimeUniform;
       shader.vertexShader = shader.vertexShader
@@ -4065,14 +5067,56 @@ export function buildArena(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           {
-            float ct = uCrowdTime * 4.4 + aPhase;
+            float ct = uCrowdTime * 4.2 + aPhase;
             float roar = 0.72 + 0.38 * (0.5 + 0.5 * sin(uCrowdTime * 1.15 - aPhase * 0.38));
-            float bounce = abs(sin(ct)) * 0.11 * roar;
-            float upperMask = smoothstep(0.32, 0.68, transformed.y);
+            float bounce = abs(sin(ct)) * 0.115 * roar;
+            float upperMask = smoothstep(0.32, 0.66, transformed.y);
             float armMask = smoothstep(0.84, 1.12, transformed.y);
             transformed.y += bounce * upperMask;
-            transformed.y += sin(ct * 1.25) * 0.075 * roar * armMask;
-            transformed.x += sin(ct * 0.72) * 0.065 * roar * armMask;
+            transformed.y += sin(ct * 1.25) * 0.08 * roar * armMask;
+            transformed.x += sin(ct * 0.72) * 0.07 * roar * armMask;
+          }`
+        );
+    };
+  };
+
+  // GPU shader waving giant stadium flagpoles + rippling cloth in exact lockstep across all stands
+  const applyInstancedFlagShader = (
+    mat: THREE.MeshStandardMaterial,
+    suffix: string,
+    isCloth: boolean
+  ) => {
+    mat.customProgramCacheKey = () => `campNouInstFlagV1_${suffix}_${isCloth ? 'c' : 'p'}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCrowdTime = crowdTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute float aPhase;
+          uniform float uCrowdTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          {
+            vec3 pivot = vec3(0.14, 0.86, 0.12);
+            vec3 lp = transformed - pivot;
+            ${
+              isCloth
+                ? `float pin = smoothstep(0.0, 0.20, uv.x);
+            float wt = uCrowdTime * 6.2 + aPhase * 1.7;
+            lp.z += sin(uv.x * 6.5 - wt) * 0.22 * pin + sin(uv.x * 11.2 - wt * 1.4 + uv.y * 2.4) * 0.08 * pin;
+            lp.y += sin(uv.x * 4.2 - wt * 0.9) * 0.07 * pin - 0.11 * uv.x * uv.x;`
+                : ''
+            }
+            float sweep = sin(uCrowdTime * 2.55 + aPhase) * 0.36;
+            float tilt = cos(uCrowdTime * 1.85 + aPhase * 1.3) * 0.14;
+            float cz = cos(sweep); float sz = sin(sweep);
+            lp.xy = vec2(lp.x * cz - lp.y * sz, lp.x * sz + lp.y * cz);
+            float cx = cos(tilt); float sx = sin(tilt);
+            lp.yz = vec2(lp.y * cx - lp.z * sx, lp.y * sx + lp.z * cx);
+            transformed = lp + pivot;
           }`
         );
     };
@@ -4086,44 +5130,86 @@ export function buildArena(
     stadiumCrowdGroup.visible = false;
     root.add(stadiumCrowdGroup);
 
-    // Base geometries authored in seat-local coordinates so all body parts bounce & pump in lockstep
-    const baseTorso = new THREE.CylinderGeometry(0.185, 0.145, 0.42, 8);
-    baseTorso.scale(1.18, 1.0, 0.82);
+    // Sculpted curved torso (LatheGeometry) positioned cleanly above seat cushions & clear of backrests
+    const baseTorso = new THREE.LatheGeometry(specTorsoProfile, 10);
+    baseTorso.scale(1.22, 1.0, 0.78);
     baseTorso.rotateY(Math.PI);
-    baseTorso.translate(0, 0.58, -0.04);
+    baseTorso.translate(0, 0.625, 0.0);
 
-    const baseHead = new THREE.SphereGeometry(0.126, 7, 6);
-    baseHead.translate(0, 0.90, -0.02);
+    // Oval human head + sculpted neck
+    const headOvalTmp = new THREE.SphereGeometry(0.118, 8, 7);
+    headOvalTmp.scale(0.93, 1.12, 0.97);
+    headOvalTmp.translate(0, 0.965, 0.015);
+    const neckTmp = new THREE.CylinderGeometry(0.052, 0.064, 0.10, 6);
+    neckTmp.translate(0, 0.855, 0.01);
+    const baseHead = mergeCrowdGeometries([headOvalTmp, neckTmp]);
+    headOvalTmp.dispose();
+    neckTmp.dispose();
 
-    const leftArmTmp = new THREE.CylinderGeometry(0.044, 0.056, 0.36, 5);
-    leftArmTmp.translate(0, 0.18, 0);
-    leftArmTmp.rotateZ(0.34);
-    leftArmTmp.rotateX(0.24);
-    leftArmTmp.translate(-0.21, 0.72, -0.02);
+    // Sculpted hair/club-cap dome layer for natural human silhouettes across the entire bowl
+    const baseHair = new THREE.SphereGeometry(0.125, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58);
+    baseHair.scale(0.96, 1.09, 1.0);
+    baseHair.rotateX(-0.2);
+    baseHair.translate(0, 0.98, 0.013);
 
-    const rightArmTmp = new THREE.CylinderGeometry(0.044, 0.056, 0.36, 5);
-    rightArmTmp.translate(0, 0.18, 0);
-    rightArmTmp.rotateZ(-0.34);
-    rightArmTmp.rotateX(0.24);
-    rightArmTmp.translate(0.21, 0.72, -0.02);
+    // Bent-elbow natural cheering arms (upper arm angled outward + forearm rising upward)
+    const buildInstArmPair = () => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (const side of [-1, 1]) {
+        const upperArm = new THREE.CapsuleGeometry(0.046, 0.11, 4, 6);
+        upperArm.translate(0, 0.09, 0);
+        upperArm.rotateZ(-side * 0.62);
+        upperArm.rotateX(0.24);
+        upperArm.translate(side * 0.21, 0.765, 0.005);
+        parts.push(upperArm);
 
-    const baseArms = mergeCrowdGeometries([leftArmTmp, rightArmTmp]);
-    leftArmTmp.dispose();
-    rightArmTmp.dispose();
+        const lowerArm = new THREE.CapsuleGeometry(0.037, 0.14, 4, 6);
+        lowerArm.translate(0, 0.1, 0);
+        lowerArm.rotateZ(-side * 0.14);
+        lowerArm.rotateX(0.12);
+        lowerArm.translate(side * 0.31, 0.885, 0.045);
+        parts.push(lowerArm);
+      }
+      const merged = mergeCrowdGeometries(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    };
+    const baseArms = buildInstArmPair();
 
-    const baseScarf = new THREE.BoxGeometry(0.64, 0.115, 0.024);
-    baseScarf.translate(0, 1.11, 0.05);
+    const baseScarf = specHeldScarfGeo.clone();
+    baseScarf.translate(0, 1.165, 0.095);
 
-    // Classify every seat across all sections into Barça / Senyera / Madrid instanced buckets
+    // Giant stadium-wide waving flag pole & cloth (scaled to read vividly across the entire 105k-seat bowl!)
+    const GIANT_FLAG_W = 1.92;
+    const GIANT_FLAG_H = 1.22;
+    const poleShaftTmp = new THREE.CylinderGeometry(0.018, 0.024, 2.55, 6);
+    poleShaftTmp.translate(0.14, 2.08, 0.12);
+    const poleTipTmp = new THREE.SphereGeometry(0.038, 6, 5);
+    poleTipTmp.translate(0.14, 3.36, 0.12);
+    const baseFlagPole = mergeCrowdGeometries([poleShaftTmp, poleTipTmp]);
+    poleShaftTmp.dispose();
+    poleTipTmp.dispose();
+
+    const baseFlagCloth = new THREE.PlaneGeometry(GIANT_FLAG_W, GIANT_FLAG_H, 8, 4);
+    baseFlagCloth.translate(0.14 + GIANT_FLAG_W * 0.5, 3.32 - GIANT_FLAG_H * 0.5, 0.12);
+
+    // Classify every seat across all sections into Barça / Senyera / Madrid + giant flag buckets
     const barcaPhases: number[] = [];
     const senyeraPhases: number[] = [];
     const madridPhases: number[] = [];
     const headPhases: number[] = [];
     const headColors: number[] = [];
+    const hairPhases: number[] = [];
+    const hairColors: number[] = [];
     const armsPhases: number[] = [];
     const armsColors: number[] = [];
     const barcaScarfPhases: number[] = [];
     const madridScarfPhases: number[] = [];
+    const flagPolePhases: number[] = [];
+    const barcaFlagPhases: number[] = [];
+    const senyeraFlagPhases: number[] = [];
+    const ultrasFlagPhases: number[] = [];
+    const madridFlagPhases: number[] = [];
 
     const recs: StadiumCrowdSeatRec[] = [];
 
@@ -4161,6 +5247,16 @@ export function buildArena(
         const skinHex = specSkinPalette[((h >>> 8) + h) % specSkinPalette.length];
         headColors.push(skinHex);
 
+        const hairIdx = hairPhases.length;
+        hairPhases.push(phase);
+        const isCap = ((h >>> 16) % 100) < 22;
+        const hairCol = isCap
+          ? bucket === 'madrid'
+            ? 0xf2f5fa
+            : specCapPalette[((h >>> 14) + h) % specCapPalette.length]
+          : specHairPalette[((h >>> 12) + h) % specHairPalette.length];
+        hairColors.push(hairCol);
+
         const armsIdx = armsPhases.length;
         armsPhases.push(phase);
         const armHex =
@@ -4173,8 +5269,42 @@ export function buildArena(
             : 0xa50044;
         armsColors.push(armHex);
 
-        // ~24% of fans hold an overhead waving Barça or Real Madrid club scarf
-        const hasScarf = st.status === 'available' ? (h & 1) === 0 : ((h >>> 11) % 100) < 24;
+        // ~2% of fans scattered across the stadium wave giant Barça, Senyera, Barça 1899, or Real Madrid flags
+        const hasFlag =
+          st.row >= 1 &&
+          (st.status === 'available' ? ((h >>> 11) % 100) < 8 : ((h >>> 11) % 100) < 2);
+
+        let flagVariant: StadiumFlagVariant | null = null;
+        let flagIdx = -1;
+        let poleIdx = -1;
+        if (hasFlag) {
+          poleIdx = flagPolePhases.length;
+          flagPolePhases.push(phase);
+          if (bucket === 'madrid') {
+            flagVariant = 'madrid_white';
+            flagIdx = madridFlagPhases.length;
+            madridFlagPhases.push(phase);
+          } else {
+            const fRoll = (h >>> 13) % 100;
+            if (fRoll < 46) {
+              flagVariant = 'barca_blaugrana';
+              flagIdx = barcaFlagPhases.length;
+              barcaFlagPhases.push(phase);
+            } else if (fRoll < 76) {
+              flagVariant = 'barca_senyera';
+              flagIdx = senyeraFlagPhases.length;
+              senyeraFlagPhases.push(phase);
+            } else {
+              flagVariant = 'barca_ultras';
+              flagIdx = ultrasFlagPhases.length;
+              ultrasFlagPhases.push(phase);
+            }
+          }
+        }
+
+        // ~20% of non-flag fans hold an overhead waving Barça or Real Madrid club scarf
+        const hasScarf =
+          !hasFlag && (st.status === 'available' ? (h & 1) === 0 : ((h >>> 11) % 100) < 30);
         let scarfClub: 'barca' | 'madrid' | null = null;
         let scarfIdx = -1;
         if (hasScarf) {
@@ -4201,9 +5331,13 @@ export function buildArena(
           bucket,
           bucketIdx,
           headIdx,
+          hairIdx,
           armsIdx,
           scarfClub,
           scarfIdx,
+          flagVariant,
+          flagIdx,
+          poleIdx,
           visible: false,
         });
       }
@@ -4247,8 +5381,11 @@ export function buildArena(
     const madridInstMat = track(fanKitMaterials!.madrid_home.torso.clone());
     applyCrowdCheerShader(madridInstMat, 'madrid');
 
-    const headInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.03 }));
+    const headInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.03 }));
     applyCrowdCheerShader(headInstMat, 'head');
+
+    const hairInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 }));
+    applyCrowdCheerShader(hairInstMat, 'hair');
 
     const armsInstMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.04 }));
     applyCrowdCheerShader(armsInstMat, 'arms');
@@ -4258,18 +5395,62 @@ export function buildArena(
     const madridScarfInstMat = track(fanScarfMaterials!.madrid.clone());
     applyCrowdCheerShader(madridScarfInstMat, 'madridScarf');
 
+    // Synchronized GPU waving flagpole + 4 giant flag cloth materials
+    const flagPoleInstMat = track(
+      new THREE.MeshStandardMaterial({ color: 0xecf1f8, roughness: 0.35, metalness: 0.35 })
+    );
+    applyInstancedFlagShader(flagPoleInstMat, 'pole', false);
+
+    const makeInstFlagMat = (variant: StadiumFlagVariant) => {
+      const mat = track(
+        new THREE.MeshStandardMaterial({
+          map: flagTexturesCache![variant],
+          side: THREE.DoubleSide,
+          roughness: 0.62,
+          metalness: 0.04,
+        })
+      );
+      applyInstancedFlagShader(mat, variant, true);
+      return mat;
+    };
+
     crowdBarcaInst = buildInstancedLayer(baseTorso, barcaInstMat, barcaPhases);
     crowdSenyeraInst = buildInstancedLayer(baseTorso, senyeraInstMat, senyeraPhases);
     crowdMadridInst = buildInstancedLayer(baseTorso, madridInstMat, madridPhases);
     crowdHeadInst = buildInstancedLayer(baseHead, headInstMat, headPhases, headColors);
+    crowdHairInst = buildInstancedLayer(baseHair, hairInstMat, hairPhases, hairColors);
     crowdArmsInst = buildInstancedLayer(baseArms, armsInstMat, armsPhases, armsColors);
     crowdBarcaScarfInst = buildInstancedLayer(baseScarf, barcaScarfInstMat, barcaScarfPhases);
     crowdMadridScarfInst = buildInstancedLayer(baseScarf, madridScarfInstMat, madridScarfPhases);
+    crowdFlagPoleInst = buildInstancedLayer(baseFlagPole, flagPoleInstMat, flagPolePhases);
+    crowdBarcaFlagInst = buildInstancedLayer(
+      baseFlagCloth,
+      makeInstFlagMat('barca_blaugrana'),
+      barcaFlagPhases
+    );
+    crowdSenyeraFlagInst = buildInstancedLayer(
+      baseFlagCloth,
+      makeInstFlagMat('barca_senyera'),
+      senyeraFlagPhases
+    );
+    crowdUltrasFlagInst = buildInstancedLayer(
+      baseFlagCloth,
+      makeInstFlagMat('barca_ultras'),
+      ultrasFlagPhases
+    );
+    crowdMadridFlagInst = buildInstancedLayer(
+      baseFlagCloth,
+      makeInstFlagMat('madrid_white'),
+      madridFlagPhases
+    );
 
     baseTorso.dispose();
     baseHead.dispose();
+    baseHair.dispose();
     baseArms.dispose();
     baseScarf.dispose();
+    baseFlagPole.dispose();
+    baseFlagCloth.dispose();
 
     stadiumCrowdRecs = recs;
   };
@@ -4287,9 +5468,15 @@ export function buildArena(
     let senyeraDirty = false;
     let madridDirty = false;
     let headDirty = false;
+    let hairDirty = false;
     let armsDirty = false;
     let barcaScarfDirty = false;
     let madridScarfDirty = false;
+    let flagPoleDirty = false;
+    let barcaFlagDirty = false;
+    let senyeraFlagDirty = false;
+    let ultrasFlagDirty = false;
+    let madridFlagDirty = false;
 
     for (let i = 0; i < stadiumCrowdRecs.length; i++) {
       const rec = stadiumCrowdRecs[i];
@@ -4325,6 +5512,10 @@ export function buildArena(
         crowdHeadInst.setMatrixAt(rec.headIdx, dummy.matrix);
         headDirty = true;
       }
+      if (crowdHairInst) {
+        crowdHairInst.setMatrixAt(rec.hairIdx, dummy.matrix);
+        hairDirty = true;
+      }
       if (crowdArmsInst) {
         crowdArmsInst.setMatrixAt(rec.armsIdx, dummy.matrix);
         armsDirty = true;
@@ -4336,83 +5527,161 @@ export function buildArena(
         crowdMadridScarfInst.setMatrixAt(rec.scarfIdx, dummy.matrix);
         madridScarfDirty = true;
       }
+
+      if (rec.poleIdx >= 0 && crowdFlagPoleInst) {
+        crowdFlagPoleInst.setMatrixAt(rec.poleIdx, dummy.matrix);
+        flagPoleDirty = true;
+      }
+      if (rec.flagIdx >= 0) {
+        if (rec.flagVariant === 'barca_blaugrana' && crowdBarcaFlagInst) {
+          crowdBarcaFlagInst.setMatrixAt(rec.flagIdx, dummy.matrix);
+          barcaFlagDirty = true;
+        } else if (rec.flagVariant === 'barca_senyera' && crowdSenyeraFlagInst) {
+          crowdSenyeraFlagInst.setMatrixAt(rec.flagIdx, dummy.matrix);
+          senyeraFlagDirty = true;
+        } else if (rec.flagVariant === 'barca_ultras' && crowdUltrasFlagInst) {
+          crowdUltrasFlagInst.setMatrixAt(rec.flagIdx, dummy.matrix);
+          ultrasFlagDirty = true;
+        } else if (rec.flagVariant === 'madrid_white' && crowdMadridFlagInst) {
+          crowdMadridFlagInst.setMatrixAt(rec.flagIdx, dummy.matrix);
+          madridFlagDirty = true;
+        }
+      }
     }
 
     if (barcaDirty && crowdBarcaInst) crowdBarcaInst.instanceMatrix.needsUpdate = true;
     if (senyeraDirty && crowdSenyeraInst) crowdSenyeraInst.instanceMatrix.needsUpdate = true;
     if (madridDirty && crowdMadridInst) crowdMadridInst.instanceMatrix.needsUpdate = true;
     if (headDirty && crowdHeadInst) crowdHeadInst.instanceMatrix.needsUpdate = true;
+    if (hairDirty && crowdHairInst) crowdHairInst.instanceMatrix.needsUpdate = true;
     if (armsDirty && crowdArmsInst) crowdArmsInst.instanceMatrix.needsUpdate = true;
     if (barcaScarfDirty && crowdBarcaScarfInst) crowdBarcaScarfInst.instanceMatrix.needsUpdate = true;
     if (madridScarfDirty && crowdMadridScarfInst) crowdMadridScarfInst.instanceMatrix.needsUpdate = true;
+    if (flagPoleDirty && crowdFlagPoleInst) crowdFlagPoleInst.instanceMatrix.needsUpdate = true;
+    if (barcaFlagDirty && crowdBarcaFlagInst) crowdBarcaFlagInst.instanceMatrix.needsUpdate = true;
+    if (senyeraFlagDirty && crowdSenyeraFlagInst) crowdSenyeraFlagInst.instanceMatrix.needsUpdate = true;
+    if (ultrasFlagDirty && crowdUltrasFlagInst) crowdUltrasFlagInst.instanceMatrix.needsUpdate = true;
+    if (madridFlagDirty && crowdMadridFlagInst) crowdMadridFlagInst.instanceMatrix.needsUpdate = true;
   };
 
-  // Per-frame cheering crowd animation (only runs when user is zoomed into a section or seat!)
+  // Per-frame cheering crowd & waving flags animation (only runs when user is zoomed into a section or seat!)
   updateCheeringCrowd = (elapsedSec: number) => {
-    if (stadiumCrowdGroup && stadiumCrowdGroup.visible) {
+    const count = activeCheeringFans.length;
+    if ((stadiumCrowdGroup && stadiumCrowdGroup.visible) || count > 0) {
       crowdTimeUniform.value = elapsedSec;
     }
 
-    const count = activeCheeringFans.length;
     if (count === 0) return;
 
     for (let i = 0; i < count; i++) {
       const f = activeCheeringFans[i];
-      // Periodic stadium roar surge sweeping naturally across rows
+      // Periodic stadium roar surge sweeping organically across rows & seats
       const roarSurge = 0.76 + 0.36 * (0.5 + 0.5 * Math.sin(elapsedSec * 1.15 - f.waveOffset));
       const t = elapsedSec * f.speed + f.phase;
       const bounce = Math.abs(Math.sin(t)) * f.energy * roarSurge;
       const sway = Math.sin(t * 0.55) * f.energy;
 
-      // Excited bounce & subtle forward chant lean
-      f.upper.position.y = 0.4 + bounce * 0.095;
-      f.upper.rotation.x = f.baseLeanX + bounce * 0.11;
-      f.upper.rotation.z = sway * 0.06;
-
-      // Expressive head nod with chant rhythm
-      f.headGroup.rotation.x = 0.03 - bounce * 0.12;
+      // Default torso & head motion anchored tightly to seated hips (zero waist gap or cushion clip)
+      f.upper.position.y = f.baseUpperY + bounce * 0.036;
+      f.upper.rotation.x = f.baseLeanX + bounce * 0.09;
+      f.upper.rotation.z = sway * 0.055;
+      f.headGroup.rotation.x = 0.02 - bounce * 0.11;
       f.headGroup.rotation.y = f.baseHeadYaw + sway * 0.1;
 
-      if (f.style === 'pumpBoth') {
-        // Both arms raised high in celebratory V pumping up and down
-        const pump = 0.5 + 0.5 * Math.sin(t * 1.15);
-        f.leftArm.rotation.x = 0.24 + pump * 0.36;
-        f.rightArm.rotation.x = 0.24 + pump * 0.36;
-        f.leftArm.rotation.z = 0.28 + pump * 0.18;
-        f.rightArm.rotation.z = -(0.28 + pump * 0.18);
+      if (f.style === 'flagWave') {
+        // Big figure-8 sweeping stadium flag held enthusiastically with both bent elbows
+        const sweep = Math.sin(elapsedSec * 2.6 + f.phase) * 0.42 * roarSurge;
+        const fig8 = Math.cos(elapsedSec * 5.2 + f.phase) * 0.14;
+        const dom = f.dominantSide;
+        f.upper.rotation.z = -sweep * 0.24;
+        f.upper.rotation.x = f.baseLeanX + 0.06 + Math.abs(sweep) * 0.12;
+        if (f.flagPivot) {
+          f.flagPivot.rotation.z = sweep;
+          f.flagPivot.rotation.x = 0.16 + fig8;
+          f.flagPivot.rotation.y = Math.sin(elapsedSec * 1.7 + f.phase) * 0.22;
+        }
+        // Dominant arm grips higher on the pole; off-hand supports lower grip
+        if (dom > 0) {
+          f.rightArm.rotation.set(0.75 + fig8 * 0.5, 0, 0.26 + sweep * 0.45);
+          f.rightElbow.rotation.set(-0.42, 0, 0.48);
+          f.leftArm.rotation.set(1.05 + fig8 * 0.3, 0, -0.52 + sweep * 0.35);
+          f.leftElbow.rotation.set(-0.28, 0, -0.58);
+        } else {
+          f.leftArm.rotation.set(0.75 + fig8 * 0.5, 0, -0.26 + sweep * 0.45);
+          f.leftElbow.rotation.set(-0.42, 0, -0.48);
+          f.rightArm.rotation.set(1.05 + fig8 * 0.3, 0, 0.52 + sweep * 0.35);
+          f.rightElbow.rotation.set(-0.28, 0, 0.58);
+        }
       } else if (f.style === 'scarfWave') {
         // Holding Barça / Real Madrid matchday scarf high overhead & swaying side to side
-        const scarfSway = Math.sin(t * 0.78) * 0.22 * roarSurge;
-        f.leftArm.rotation.x = 0.26 + bounce * 0.12;
-        f.rightArm.rotation.x = 0.26 + bounce * 0.12;
-        f.leftArm.rotation.z = 0.18 + scarfSway * 0.45;
-        f.rightArm.rotation.z = -0.18 + scarfSway * 0.45;
+        const scarfSway = Math.sin(t * 0.72) * 0.22 * roarSurge;
+        f.leftArm.rotation.set(0.24 + bounce * 0.12, 0, 0.34 + scarfSway * 0.42);
+        f.rightArm.rotation.set(0.24 + bounce * 0.12, 0, -0.34 + scarfSway * 0.42);
+        f.leftElbow.rotation.set(-0.18, 0, -0.24);
+        f.rightElbow.rotation.set(-0.18, 0, 0.24);
         if (f.heldScarf) {
-          f.heldScarf.position.y = 0.72 + bounce * 0.05;
+          f.heldScarf.position.y = 0.72 + bounce * 0.045;
           f.heldScarf.position.x = -scarfSway * 0.14;
           f.heldScarf.rotation.z = scarfSway * 0.85;
         }
+      } else if (f.style === 'standRoar') {
+        // Passionate excited lift throwing both arms wide in a roaring V!
+        const jump = 0.5 + 0.5 * Math.sin(t * 0.95);
+        f.upper.position.y = f.baseUpperY + jump * 0.058 * roarSurge;
+        f.upper.rotation.x = f.baseLeanX + 0.08 + jump * 0.08;
+        f.headGroup.rotation.x = -0.14 * jump;
+        f.leftArm.rotation.set(0.18 + jump * 0.24, 0, 0.42 + jump * 0.22);
+        f.rightArm.rotation.set(0.18 + jump * 0.24, 0, -(0.42 + jump * 0.22));
+        f.leftElbow.rotation.set(-0.12, 0, -0.22 + jump * 0.16);
+        f.rightElbow.rotation.set(-0.12, 0, 0.22 - jump * 0.16);
       } else if (f.style === 'clapCheer') {
-        // Energetic rhythmic overhead / forward clapping
-        const clap = 0.5 + 0.5 * Math.sin(t * 1.85);
-        f.leftArm.rotation.x = 1.02 + bounce * 0.16;
-        f.rightArm.rotation.x = 1.02 + bounce * 0.16;
-        f.leftArm.rotation.z = -0.34 + clap * 0.28;
-        f.rightArm.rotation.z = 0.34 - clap * 0.28;
-      } else {
-        // Single-arm fist pump skyward while opposite arm cheers at chest level
+        // Leaning forward clapping hands rhythmically together above chest with natural elbow bend
+        const clap = 0.5 + 0.5 * Math.sin(t * 1.9);
+        f.upper.rotation.x = f.baseLeanX + 0.12 + bounce * 0.06;
+        f.leftArm.rotation.set(1.08 + bounce * 0.12, 0, 0.14 - clap * 0.18);
+        f.rightArm.rotation.set(1.08 + bounce * 0.12, 0, -(0.14 - clap * 0.18));
+        f.leftElbow.rotation.set(-0.35, 0, -0.45 - clap * 0.36);
+        f.rightElbow.rotation.set(-0.35, 0, 0.45 + clap * 0.36);
+      } else if (f.style === 'fistPump') {
+        // Dominant arm punches skyward with crisp elbow extension while off-hand cheers near chest
         const pump = 0.5 + 0.5 * Math.sin(t * 1.25);
         if (f.dominantSide > 0) {
-          f.rightArm.rotation.x = 0.18 + pump * 0.44;
-          f.rightArm.rotation.z = -(0.22 + pump * 0.14);
-          f.leftArm.rotation.x = 1.32 + bounce * 0.14;
-          f.leftArm.rotation.z = 0.12;
+          f.rightArm.rotation.set(0.16 + pump * 0.34, 0, -(0.26 + pump * 0.18));
+          f.rightElbow.rotation.set(-0.22 * (1 - pump), 0, 0.35 * (1 - pump));
+          f.leftArm.rotation.set(1.36 + bounce * 0.1, 0, 0.22);
+          f.leftElbow.rotation.set(-0.55, 0, -0.62);
         } else {
-          f.leftArm.rotation.x = 0.18 + pump * 0.44;
-          f.leftArm.rotation.z = 0.22 + pump * 0.14;
-          f.rightArm.rotation.x = 1.32 + bounce * 0.14;
-          f.rightArm.rotation.z = -0.12;
+          f.leftArm.rotation.set(0.16 + pump * 0.34, 0, 0.26 + pump * 0.18);
+          f.leftElbow.rotation.set(-0.22 * (1 - pump), 0, -0.35 * (1 - pump));
+          f.rightArm.rotation.set(1.36 + bounce * 0.1, 0, -0.22);
+          f.rightElbow.rotation.set(-0.55, 0, 0.62);
         }
+      } else if (f.style === 'phoneRecord') {
+        // Recording the match atmosphere with glowing smartphone while opposite arm waves!
+        const pan = Math.sin(elapsedSec * 0.9 + f.phase) * 0.22;
+        const wave = Math.sin(t * 1.15) * 0.26;
+        f.upper.position.y = f.baseUpperY + bounce * 0.022;
+        f.headGroup.rotation.y = f.baseHeadYaw + pan * 0.7;
+        if (f.dominantSide > 0) {
+          f.rightArm.rotation.set(1.12, 0, 0.14 + pan * 0.4);
+          f.rightElbow.rotation.set(-0.85, 0, 0.22);
+          f.leftArm.rotation.set(0.32 + bounce * 0.16, 0, 0.38 + wave);
+          f.leftElbow.rotation.set(-0.18, 0, -0.25 + wave * 0.5);
+        } else {
+          f.leftArm.rotation.set(1.12, 0, -0.14 + pan * 0.4);
+          f.leftElbow.rotation.set(-0.85, 0, -0.22);
+          f.rightArm.rotation.set(0.32 + bounce * 0.16, 0, -0.38 + wave);
+          f.rightElbow.rotation.set(-0.18, 0, 0.25 + wave * 0.5);
+        }
+      } else {
+        // 'chantPoint': Singing & leaning forward, alternating gesturing/pointing arms toward the pitch!
+        const alt = Math.sin(t * 1.1);
+        f.upper.rotation.x = f.baseLeanX + 0.16 + bounce * 0.08;
+        f.headGroup.rotation.x = 0.05 + Math.sin(t * 1.6) * 0.1;
+        f.leftArm.rotation.set(0.75 + alt * 0.34, 0, 0.22 + alt * 0.16);
+        f.leftElbow.rotation.set(-0.26 + alt * 0.2, 0, -0.24);
+        f.rightArm.rotation.set(0.75 - alt * 0.34, 0, -0.22 + alt * 0.16);
+        f.rightElbow.rotation.set(-0.26 - alt * 0.2, 0, 0.24);
       }
     }
   };
@@ -4593,7 +5862,7 @@ export function buildArena(
       // (skipping only the exact seat the camera is sitting inside during Seat POV!)
       const isUserBooked = heldSeatIds.has(st.id);
       if ((st.status === 'taken' || isUserBooked) && st.id !== activeSeatId) {
-        const fan = createCheeringSpectator(st.id, isUserBooked, st.row, st.seat);
+        const fan = createCheeringSpectator(st.id, isUserBooked, st.row, st.seat, isVipSection);
         seatGroup.add(fan.group);
         activeCheeringFans.push(fan.anim);
       }
@@ -4685,6 +5954,8 @@ export function buildArena(
     setTimeOfDay,
     getDayFactor,
     setRoofOpen,
+    setSprinklersEnabled,
+    setMowersEnabled,
     rebuildActiveSectionSeats,
     updateActiveSeatColors,
     updateSectionVisuals,

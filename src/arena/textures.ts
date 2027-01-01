@@ -2126,3 +2126,267 @@ export function createFanScarfTexture(club: 'barca' | 'madrid'): THREE.CanvasTex
   return tex;
 }
 
+export type StadiumFlagVariant =
+  | 'barca_blaugrana'
+  | 'barca_senyera'
+  | 'barca_ultras'
+  | 'madrid_white';
+
+/**
+ * Generates vibrant stadium waving flag textures (FC Barcelona Blaugrana, Catalan Senyera,
+ * Camp Nou Ultras banner, and Real Madrid Royal White) for cloth-animated stadium flags.
+ */
+export function createStadiumFlagTexture(variant: StadiumFlagVariant): THREE.CanvasTexture {
+  const w = 256;
+  const h = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  if (variant === 'barca_blaugrana') {
+    // Bold FC Barcelona horizontal/vertical Blaugrana stripes + Catalan gold emblem badge
+    const rows = 5;
+    const rh = h / rows;
+    for (let i = 0; i < rows; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#004d98' : '#a50044';
+      ctx.fillRect(0, i * rh, w, rh + 1);
+    }
+    // Diagonal subtle fabric sheen
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.18)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Central golden crest medallion
+    ctx.save();
+    ctx.translate(w * 0.52, h * 0.5);
+    ctx.fillStyle = '#09142b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#f2b705';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f7cf48';
+    ctx.font = '900 28px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FCB', 0, 2);
+    ctx.restore();
+
+    // Gold border trim along top & bottom
+    ctx.fillStyle = '#f2b705';
+    ctx.fillRect(0, 0, w, 6);
+    ctx.fillRect(0, h - 6, w, 6);
+  } else if (variant === 'barca_senyera') {
+    // Iconic Catalan Senyera (Catalan gold + 4 crimson bars) with Blaugrana canton
+    ctx.fillStyle = '#f5c518';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c8102e';
+    const barH = h / 9;
+    for (let i = 1; i < 9; i += 2) {
+      ctx.fillRect(0, i * barH, w, barH);
+    }
+    // Royal blue Barça canton at pole side
+    ctx.fillStyle = '#004d98';
+    ctx.fillRect(0, 0, w * 0.36, h * 0.55);
+    ctx.strokeStyle = '#f5c518';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, w * 0.36 - 3, h * 0.55 - 3);
+    ctx.fillStyle = '#f5c518';
+    ctx.font = '900 28px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BARÇA', w * 0.18, h * 0.28);
+  } else if (variant === 'barca_ultras') {
+    // Diagonal split Blaugrana supporter banner with bold "BARÇA 1899"
+    ctx.fillStyle = '#004d98';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#a50044';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Gold diagonal sash
+    ctx.strokeStyle = '#f2b705';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(w, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 40px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 6;
+    ctx.fillText('BARÇA', w * 0.52, h * 0.44);
+    ctx.fillStyle = '#f7cf48';
+    ctx.font = '800 22px "Barlow Condensed", Arial, sans-serif';
+    ctx.fillText('1899', w * 0.52, h * 0.72);
+  } else {
+    // Iconic Real Madrid Royal White flag with royal navy & gold diagonal sash + crown badge
+    ctx.fillStyle = '#f4f7fc';
+    ctx.fillRect(0, 0, w, h);
+
+    // Royal navy & gold trim bands
+    ctx.fillStyle = '#14234a';
+    ctx.fillRect(0, 0, w, 12);
+    ctx.fillRect(0, h - 12, w, 12);
+    ctx.fillStyle = '#d9a51c';
+    ctx.fillRect(0, 12, w, 5);
+    ctx.fillRect(0, h - 17, w, 5);
+
+    // Royal purple-navy diagonal sash
+    ctx.fillStyle = 'rgba(28, 42, 98, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.18, h);
+    ctx.lineTo(w * 0.62, 0);
+    ctx.lineTo(w * 0.86, 0);
+    ctx.lineTo(w * 0.42, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Central golden royal medallion
+    ctx.save();
+    ctx.translate(w * 0.52, h * 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#d9a51c';
+    ctx.stroke();
+
+    // Stylized royal crown top accent
+    ctx.fillStyle = '#d9a51c';
+    ctx.fillRect(-14, -44, 28, 8);
+    ctx.fillStyle = '#b91c3b';
+    ctx.fillRect(-10, -42, 20, 4);
+
+    ctx.fillStyle = '#14234a';
+    ctx.font = '900 24px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('RMA', 0, 2);
+    ctx.restore();
+  }
+
+  // Pole sleeve strip along left edge (uv.x = 0)
+  ctx.fillStyle = 'rgba(12, 18, 32, 0.35)';
+  ctx.fillRect(0, 0, 9, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * High-pressure stadium sprinkler water stream & mist texture (used on arching spray cones).
+ */
+export function createWaterJetTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  // Pressurized central jet core + feathered spray streaks
+  const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
+  baseGrad.addColorStop(0.0, 'rgba(235, 250, 255, 0.92)');
+  baseGrad.addColorStop(0.28, 'rgba(210, 242, 255, 0.68)');
+  baseGrad.addColorStop(0.68, 'rgba(185, 232, 255, 0.36)');
+  baseGrad.addColorStop(1.0, 'rgba(170, 225, 255, 0.0)');
+
+  const vMask = ctx.createLinearGradient(0, 0, 0, h);
+  vMask.addColorStop(0.0, 'rgba(255,255,255,0)');
+  vMask.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+  vMask.addColorStop(0.5, 'rgba(255,255,255,1)');
+  vMask.addColorStop(0.75, 'rgba(255,255,255,0.55)');
+  vMask.addColorStop(1.0, 'rgba(255,255,255,0)');
+
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp fast-moving water filaments & sparkling droplets
+  for (let i = 0; i < 42; i++) {
+    const sy = 8 + ((i * 37) % (h - 16));
+    const sx = (i * 53) % w;
+    const len = 28 + ((i * 29) % 72);
+    const alpha = 0.25 + ((i * 19) % 45) / 100;
+    const g = ctx.createLinearGradient(sx, sy, sx + len, sy);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.45, `rgba(242, 252, 255, ${alpha})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 1.4 + (i % 3) * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + len, sy);
+    ctx.stroke();
+  }
+
+  // Soft vertical edge fade
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = vMask;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Diagonal helical steel blade pattern for professional stadium cylinder/reel turf mowers.
+ */
+export function createMowerReelTexture(): THREE.CanvasTexture {
+  const s = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#18222c';
+  ctx.fillRect(0, 0, s, s);
+
+  ctx.strokeStyle = '#d4e2ee';
+  ctx.lineWidth = 5;
+  for (let i = -s; i < s * 2; i += 18) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + s * 0.75, s);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#74c365';
+  ctx.lineWidth = 2;
+  for (let i = -s + 6; i < s * 2; i += 18) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + s * 0.75, s);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+

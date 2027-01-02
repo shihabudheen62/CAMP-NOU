@@ -46,6 +46,7 @@ import {
   createVipFasciaSignTexture,
   createWaterJetTexture,
 } from './textures';
+import { buildExteriorSkySignage } from './stadiumSignage';
 
 export interface InteractiveSeatMesh {
   seatId: string;
@@ -3776,6 +3777,19 @@ export function buildArena(
     )
   );
 
+  // Clean background-free 3D architectural exterior signage mounted on the Second Floor
+  // fascia on BOTH long sides (South Tribuna & North Lateral)
+  const secondFloorTier = exteriorTiers[1];
+  const exteriorSkySignage = buildExteriorSkySignage({
+    root,
+    track,
+    sampleOval: sampleOvalPerimeter,
+    tierRx: secondFloorTier.rx,
+    tierRz: secondFloorTier.rz,
+    tierY: secondFloorTier.y,
+    maxAnisotropy: maxAniso,
+  });
+
   const roofOuterTex = track(createRoofOuterTexture(maxAniso));
   const roofInnerTex = track(createRoofInnerTexture(maxAniso));
   const blaugranaRimTex = track(createBlaugranaRimTexture(maxAniso));
@@ -4699,6 +4713,8 @@ export function buildArena(
     vipCounterWallMat.emissiveIntensity = 0.55 * nf + 0.14 * df;
     vipFasciaMat.emissiveIntensity = 0.42 * nf + 0.08 * df;
     vipRingMat.emissiveIntensity = 0.36 * nf + 0.06 * df;
+
+    exteriorSkySignage.updateTimeOfDay(df, nf);
   };
   applyTimeOfDayMaterials(0);
 

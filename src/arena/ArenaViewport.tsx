@@ -26,6 +26,7 @@ interface ArenaViewportProps {
   activeSectionId: string | null;
   activeSeatId: string | null;
   heldSeatIds: Set<string>;
+  selectedSeatIds: Set<string>;
   matchTime: string;
   timeOfDay: TimeOfDayMode;
   roofOpen: boolean;
@@ -60,6 +61,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   activeSectionId,
   activeSeatId,
   heldSeatIds,
+  selectedSeatIds,
   matchTime,
   timeOfDay,
   roofOpen,
@@ -80,6 +82,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const activeSectionIdRef = useRef<string | null>(activeSectionId);
   const activeSeatIdRef = useRef<string | null>(activeSeatId);
   const heldSeatIdsRef = useRef<Set<string>>(heldSeatIds);
+  const selectedSeatIdsRef = useRef<Set<string>>(selectedSeatIds);
   const matchTimeRef = useRef<string>(matchTime);
   const timeOfDayRef = useRef<TimeOfDayMode>(timeOfDay);
   const roofOpenRef = useRef<boolean>(roofOpen);
@@ -94,6 +97,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   const transitionTriggerRef = useRef<(() => void) | null>(null);
   const rebuildSeatsTriggerRef = useRef<(() => void) | null>(null);
   const updateColorsTriggerRef = useRef<(() => void) | null>(null);
+  const updateSelectionColorsTriggerRef = useRef<(() => void) | null>(null);
   const updateRoofTriggerRef = useRef<((open: boolean) => void) | null>(null);
   const updateSprinklersTriggerRef = useRef<((enabled: boolean) => void) | null>(null);
   const updateMowersTriggerRef = useRef<((enabled: boolean) => void) | null>(null);
@@ -104,6 +108,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   activeSectionIdRef.current = activeSectionId;
   activeSeatIdRef.current = activeSeatId;
   heldSeatIdsRef.current = heldSeatIds;
+  selectedSeatIdsRef.current = selectedSeatIds;
   matchTimeRef.current = matchTime;
   timeOfDayRef.current = timeOfDay;
   roofOpenRef.current = roofOpen;
@@ -123,6 +128,10 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
   useEffect(() => {
     updateColorsTriggerRef.current?.();
   }, [heldSeatIds]);
+
+  useEffect(() => {
+    updateSelectionColorsTriggerRef.current?.();
+  }, [selectedSeatIds]);
 
   useEffect(() => {
     updateRoofTriggerRef.current?.(roofOpen);
@@ -477,6 +486,55 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       return { eye, aimTarget, baseYaw, basePitch };
     };
 
+    const computeBlockViewPose = (sec: ArenaSection, selectedIds: Set<string>) => {
+      // Center the shared block pitch view on the group's chosen seats inside this block (or block midpoint)
+      const chosenSeats = sec.seats.filter((s) => selectedIds.has(s.id));
+      let sumX = 0;
+      let sumY = 0;
+      let sumZ = 0;
+      let sumNx = 0;
+      let sumNz = 0;
+
+      if (chosenSeats.length > 0) {
+        for (const st of chosenSeats) {
+          const wp = getSeatWorldPosition(sec, st.row, st.seat);
+          sumX += wp.x;
+          sumY += wp.y;
+          sumZ += wp.z;
+          sumNx += wp.nx;
+          sumNz += wp.nz;
+        }
+        const n = chosenSeats.length;
+        sumX /= n;
+        sumY /= n;
+        sumZ /= n;
+        sumNx /= n;
+        sumNz /= n;
+      } else {
+        const midRow = Math.max(1, Math.round(sec.rowCount * 0.5));
+        const midSeat = Math.max(1, Math.round(sec.seatsPerRow * 0.5));
+        const wp = getSeatWorldPosition(sec, midRow, midSeat);
+        sumX = wp.x;
+        sumY = wp.y;
+        sumZ = wp.z;
+        sumNx = wp.nx;
+        sumNz = wp.nz;
+      }
+
+      const normLen = Math.hypot(sumNx, sumNz) || 1;
+      const nx = sumNx / normLen;
+      const nz = sumNz / normLen;
+
+      // Slightly elevated & stepped slightly forward of the row for an unobstructed panoramic block view of the pitch
+      const eye = new THREE.Vector3(sumX - nx * 0.55, sumY + 1.85, sumZ - nz * 0.55);
+      const aimTarget = new THREE.Vector3(sumX * 0.1, 0.85, sumZ * 0.06);
+      const dir = aimTarget.clone().sub(eye).normalize();
+      const baseYaw = Math.atan2(-dir.x, -dir.z);
+      const basePitch = THREE.MathUtils.clamp(Math.asin(dir.y), -0.46, 0.25);
+
+      return { eye, aimTarget, baseYaw, basePitch };
+    };
+
     const applyModeTransition = () => {
       const mode = viewModeRef.current;
       const secId = activeSectionIdRef.current;
@@ -535,6 +593,23 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
           goalFov = 58;
           isTransitioning = true;
         }
+      } else if (mode === 'blockView' && secId) {
+        controls.enabled = false;
+        const sec = ARENA_SECTIONS.find((s) => s.id === secId);
+        if (sec) {
+          const pose = computeBlockViewPose(sec, selectedSeatIdsRef.current);
+          seatEyePos.copy(pose.eye);
+          seatBaseYaw = pose.baseYaw;
+          seatLookYawOffset = 0;
+          seatTargetYawOffset = 0;
+          seatLookPitch = pose.basePitch;
+          seatTargetPitch = pose.basePitch;
+          seatTargetFov = 64;
+          goalPos.copy(pose.eye);
+          goalTarget.copy(pose.aimTarget);
+          goalFov = 64;
+          isTransitioning = true;
+        }
       }
 
       arena.updateSectionVisuals(hoveredSectionId, activeSectionIdRef.current, mode === 'overview');
@@ -543,16 +618,23 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     const rebuildSeats = () => {
       const mode = viewModeRef.current;
       const secId = activeSectionIdRef.current;
-      if ((mode === 'section' || mode === 'seat') && secId) {
+      if ((mode === 'section' || mode === 'seat' || mode === 'blockView') && secId) {
         interactiveSeats = arena.rebuildActiveSectionSeats(
           secId,
           heldSeatIdsRef.current,
           hoveredSeatId,
-          mode === 'seat' ? activeSeatIdRef.current : null
+          mode === 'seat' ? activeSeatIdRef.current : null,
+          selectedSeatIdsRef.current
         );
         interactiveHitMeshes = interactiveSeats.map((s) => s.hitMesh);
       } else {
-        interactiveSeats = arena.rebuildActiveSectionSeats(null, heldSeatIdsRef.current, null, null);
+        interactiveSeats = arena.rebuildActiveSectionSeats(
+          null,
+          heldSeatIdsRef.current,
+          null,
+          null,
+          selectedSeatIdsRef.current
+        );
         interactiveHitMeshes = [];
       }
       arena.updateSectionVisuals(hoveredSectionId, secId, mode === 'overview');
@@ -562,11 +644,22 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     rebuildSeatsTriggerRef.current = rebuildSeats;
     updateColorsTriggerRef.current = () => {
       const mode = viewModeRef.current;
-      if ((mode === 'section' || mode === 'seat') && activeSectionIdRef.current) {
+      if ((mode === 'section' || mode === 'seat' || mode === 'blockView') && activeSectionIdRef.current) {
         rebuildSeats();
       } else {
-        arena.updateActiveSeatColors(heldSeatIdsRef.current, hoveredSeatId);
+        arena.updateActiveSeatColors(
+          heldSeatIdsRef.current,
+          hoveredSeatId,
+          selectedSeatIdsRef.current
+        );
       }
+    };
+    updateSelectionColorsTriggerRef.current = () => {
+      arena.updateActiveSeatColors(
+        heldSeatIdsRef.current,
+        hoveredSeatId,
+        selectedSeatIdsRef.current
+      );
     };
     updateRoofTriggerRef.current = (open: boolean) => {
       arena.setRoofOpen(open);
@@ -654,7 +747,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 
     const performHoverRaycast = (ev: PointerEvent) => {
       const mode = viewModeRef.current;
-      if (mode === 'seat') {
+      if (mode === 'seat' || mode === 'blockView') {
         if (hoveredSeatId || hoveredSectionId) {
           hoveredSeatId = null;
           hoveredSectionId = null;
@@ -712,7 +805,11 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 
         if (hitSeatId !== hoveredSeatId) {
           hoveredSeatId = hitSeatId;
-          arena.updateActiveSeatColors(heldSeatIdsRef.current, hoveredSeatId);
+          arena.updateActiveSeatColors(
+            heldSeatIdsRef.current,
+            hoveredSeatId,
+            selectedSeatIdsRef.current
+          );
         }
 
         if (hitSeatId) {
@@ -747,7 +844,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       dragDistance = 0;
       lastPointerX = ev.clientX;
       lastPointerY = ev.clientY;
-      if (viewModeRef.current === 'seat' || viewModeRef.current === 'section') {
+      if (viewModeRef.current === 'seat' || viewModeRef.current === 'blockView' || viewModeRef.current === 'section') {
         renderer.domElement.style.cursor = 'grabbing';
       }
     };
@@ -757,7 +854,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       }
 
-      // Smooth 2-finger pinch-to-zoom on mobile touchscreens in section & seat view
+      // Smooth 2-finger pinch-to-zoom on mobile touchscreens in section, seat & block view
       if (isPinching && activePointers.size >= 2) {
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -775,8 +872,11 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
               sectionTargetS = THREE.MathUtils.clamp(sectionTargetS, bounds.sMin, bounds.sMax);
               sectionTargetRow = THREE.MathUtils.clamp(sectionTargetRow, bounds.rowMin, bounds.rowMax);
             }
-          } else if (viewModeRef.current === 'seat' && !isTransitioning) {
-            seatTargetFov = THREE.MathUtils.clamp(seatTargetFov * ratio, 36, 74);
+          } else if (
+            (viewModeRef.current === 'seat' || viewModeRef.current === 'blockView') &&
+            !isTransitioning
+          ) {
+            seatTargetFov = THREE.MathUtils.clamp(seatTargetFov * ratio, 36, 78);
           }
         }
         lastPinchDist = dist;
@@ -787,8 +887,11 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       const dy = ev.clientY - lastPointerY;
       if (isPointerDown) {
         dragDistance += Math.hypot(dx, dy);
-        if (viewModeRef.current === 'seat' && !isTransitioning) {
-          // Smooth drag-to-look around from fixed seat head position
+        if (
+          (viewModeRef.current === 'seat' || viewModeRef.current === 'blockView') &&
+          !isTransitioning
+        ) {
+          // Smooth drag-to-look around from fixed seat or group block vantage point
           seatTargetYawOffset = THREE.MathUtils.clamp(
             seatTargetYawOffset + dx * 0.0042,
             -Math.PI * 0.68,
@@ -867,7 +970,11 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 
       const wasClick = dragDistance < 10;
       isPointerDown = false;
-      if (viewModeRef.current === 'seat' || viewModeRef.current === 'section') {
+      if (
+        viewModeRef.current === 'seat' ||
+        viewModeRef.current === 'blockView' ||
+        viewModeRef.current === 'section'
+      ) {
         renderer.domElement.style.cursor = 'grab';
       }
       if (!wasClick) return;
@@ -920,14 +1027,18 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       hoveredSectionId = null;
       hoveredSeatId = null;
       arena.updateSectionVisuals(null, activeSectionIdRef.current, viewModeRef.current === 'overview');
-      arena.updateActiveSeatColors(heldSeatIdsRef.current, null);
+      arena.updateActiveSeatColors(
+        heldSeatIdsRef.current,
+        null,
+        selectedSeatIdsRef.current
+      );
       onHoverChangeRef.current(null);
     };
 
     const onWheel = (ev: WheelEvent) => {
-      if (viewModeRef.current === 'seat') {
+      if (viewModeRef.current === 'seat' || viewModeRef.current === 'blockView') {
         ev.preventDefault();
-        seatTargetFov = THREE.MathUtils.clamp(seatTargetFov + ev.deltaY * 0.025, 36, 74);
+        seatTargetFov = THREE.MathUtils.clamp(seatTargetFov + ev.deltaY * 0.025, 36, 78);
       } else if (viewModeRef.current === 'section') {
         ev.preventDefault();
         // Wheel zoom inside section mode while keeping pan strictly locked to active section bounds
@@ -1029,7 +1140,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       const mode = viewModeRef.current;
 
       if (isTransitioning) {
-        const lambda = mode === 'seat' ? 5.2 : 4.4;
+        const lambda = mode === 'seat' || mode === 'blockView' ? 5.2 : 4.4;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, goalPos.x, lambda, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, goalPos.y, lambda, dt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, goalPos.z, lambda, dt);
@@ -1092,8 +1203,8 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
           camera.position.copy(_v3B);
           camera.lookAt(_v3A);
         }
-      } else if (mode === 'seat') {
-        // Silky drag-to-look around from fixed seat position
+      } else if (mode === 'seat' || mode === 'blockView') {
+        // Silky drag-to-look around from fixed seat or group block vantage point
         seatLookYawOffset = THREE.MathUtils.damp(seatLookYawOffset, seatTargetYawOffset, 10, dt);
         seatLookPitch = THREE.MathUtils.damp(seatLookPitch, seatTargetPitch, 10, dt);
         if (Math.abs(camera.fov - seatTargetFov) > 0.04) {

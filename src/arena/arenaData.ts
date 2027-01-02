@@ -1,6 +1,6 @@
 export type TierId = 'lower' | 'vip' | 'club' | 'upper';
 
-export type ViewMode = 'overview' | 'section' | 'seat';
+export type ViewMode = 'overview' | 'section' | 'seat' | 'blockView';
 
 export interface ArenaTierConfig {
   id: TierId;

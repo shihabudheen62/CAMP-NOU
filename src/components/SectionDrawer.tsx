@@ -61,6 +61,10 @@ interface SectionDrawerProps {
   onToggleMowers: () => void;
   userProfile: UserProfile;
   onUpdateUserProfile: (next: UserProfile) => void;
+  pendingCartCount: number;
+  pendingCartTotal: number;
+  onOpenCartCheckout: () => void;
+  onClearCart: () => void;
 }
 
 interface HeldTicketItem {
@@ -350,6 +354,10 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
   onToggleMowers,
   userProfile,
   onUpdateUserProfile,
+  pendingCartCount,
+  pendingCartTotal,
+  onOpenCartCheckout,
+  onClearCart,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [tierFilter, setTierFilter] = useState<'all' | TierId>('all');
@@ -550,6 +558,38 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         {/* TAB 1: FEATURED MY TICKETS WALLET */}
         {activeTab === 'tickets' ? (
           <div className="arena-scroll flex-1 overflow-y-auto px-4 py-4">
+            {pendingCartCount > 0 && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-sky-400/45 bg-sky-500/12 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-300">
+                    GROUP SEATS SELECTED
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold tabular-nums text-white">
+                    {pendingCartCount} {pendingCartCount === 1 ? 'seat' : 'seats'} · ${pendingCartTotal}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onClearCart}
+                    className="rounded-full border border-white/18 bg-white/8 px-2.5 py-1.5 text-[11px] font-medium text-[#c9d6e8] transition-colors hover:bg-white/16 hover:text-white"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenCartCheckout();
+                    }}
+                    className="rounded-full bg-[#f2b705] px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em] text-[#09111f] shadow-md transition-colors hover:bg-[#ffca2c]"
+                  >
+                    CHECKOUT
+                  </button>
+                </div>
+              </div>
+            )}
+
             {heldDetails.length > 0 ? (
               <div className="space-y-4">
                 {/* Summary Strip */}

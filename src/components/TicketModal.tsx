@@ -1,19 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, QrCode, ScanLine, Ticket, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, QrCode, ScanLine, Ticket, X } from 'lucide-react';
 import { ArenaSection, SeatRecord, TIER_CONFIGS, getSectionGateLabel } from '../arena/arenaData';
 import { MatchFixture, getMatchTicketPrice } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
+export interface TicketSeatItem {
+  section: ArenaSection;
+  seat: SeatRecord;
+}
+
 interface TicketModalProps {
   open: boolean;
   match: MatchFixture;
-  section: ArenaSection | undefined;
-  seat: SeatRecord | undefined;
+  items: TicketSeatItem[];
+  initialIndex?: number;
   alreadyBooked: boolean;
   onClose: () => void;
-  onConfirmBooking: (matchId: string, seatId: string) => void;
+  onConfirmBookings: (matchId: string, seatIds: string[]) => void;
   onReleaseBooking: (matchId: string, seatId: string) => void;
+  onRemovePendingSeat?: (seatId: string) => void;
 }
 
 type ModalMode = 'checkout' | 'success' | 'handheld';
@@ -44,16 +50,18 @@ function buildBarcodeBars(seedText: string): number[] {
 export const TicketModal: React.FC<TicketModalProps> = ({
   open,
   match,
-  section,
-  seat,
+  items,
+  initialIndex = 0,
   alreadyBooked,
   onClose,
-  onConfirmBooking,
+  onConfirmBookings,
   onReleaseBooking,
+  onRemovePendingSeat,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'scanned'>('idle');
   const [mode, setMode] = useState<ModalMode>('checkout');
+  const [activeIndex, setActiveIndex] = useState<number>(initialIndex);
   const [tilt, setTilt] = useState<{ rx: number; ry: number; sx: number; sy: number }>({
     rx: 0,
     ry: 0,
@@ -62,9 +70,20 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   });
   const stageRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
-  const lastTicketKeyRef = useRef<string | null>(null);
+  const lastSessionKeyRef = useRef<string | null>(null);
+
+  const safeIndex = items.length > 0 ? Math.min(Math.max(activeIndex, 0), items.length - 1) : 0;
+  const currentItem = items[safeIndex];
+  const section = currentItem?.section;
+  const seat = currentItem?.seat;
+  const seatCount = items.length;
+  const isGroupBooking = seatCount > 1;
 
   const displayPrice = seat ? getMatchTicketPrice(seat.price, match) : 0;
+  const totalPrice = useMemo(
+    () => items.reduce((sum, item) => sum + getMatchTicketPrice(item.seat.price, match), 0),
+    [items, match]
+  );
 
   const ticketRef =
     section && seat
@@ -80,23 +99,35 @@ export const TicketModal: React.FC<TicketModalProps> = ({
 
   const barcodeBars = useMemo(() => buildBarcodeBars(barcodeDigits), [barcodeDigits]);
 
+  const sessionKey = useMemo(
+    () => `${match.id}__${alreadyBooked ? 'booked' : 'new'}__${items.map((i) => i.seat.id).join(',')}`,
+    [match.id, alreadyBooked, items]
+  );
+
   useEffect(() => {
-    if (!open || !section || !seat) {
+    if (!open || items.length === 0) {
       wasOpenRef.current = false;
-      lastTicketKeyRef.current = null;
+      lastSessionKeyRef.current = null;
       return;
     }
 
-    const ticketKey = `${match.id}__${seat.id}`;
-    const justOpened = !wasOpenRef.current || lastTicketKeyRef.current !== ticketKey;
+    const justOpened = !wasOpenRef.current;
+    const sessionChanged = lastSessionKeyRef.current !== sessionKey;
     wasOpenRef.current = true;
-    lastTicketKeyRef.current = ticketKey;
+    lastSessionKeyRef.current = sessionKey;
 
     if (justOpened) {
       setMode(alreadyBooked ? 'handheld' : 'checkout');
       setScanState(alreadyBooked ? 'scanned' : 'idle');
+      setActiveIndex(Math.min(Math.max(initialIndex, 0), items.length - 1));
       setTilt({ rx: 0, ry: 0, sx: 0, sy: 0 });
+    } else if (sessionChanged) {
+      setActiveIndex((prev) => Math.min(prev, items.length - 1));
     }
+  }, [open, items.length, initialIndex, alreadyBooked, sessionKey]);
+
+  useEffect(() => {
+    if (!open || !section || !seat) return;
 
     const payload = [
       'SPOTIFY CAMP NOU — OFFICIAL MATCH PASS',
@@ -105,9 +136,10 @@ export const TicketModal: React.FC<TicketModalProps> = ({
       `Section ${section.id} (${section.name}, ${TIER_CONFIGS[section.tier].label})`,
       `Row ${seat.row} · Seat ${seat.seat} · Gate ${gateNumber}`,
       `Ref: ${ticketRef}`,
-      `Total: $${displayPrice}`,
+      `Price: $${displayPrice}`,
     ].join('\n');
 
+    let cancelled = false;
     QRCode.toDataURL(payload, {
       width: 320,
       margin: 1,
@@ -117,18 +149,32 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         light: '#ffffff',
       },
     })
-      .then((url) => setQrDataUrl(url))
-      .catch(() => setQrDataUrl(''));
-  }, [open, match, section, seat, alreadyBooked, gateNumber, ticketRef, displayPrice]);
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, match, section, seat, gateNumber, ticketRef, displayPrice]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (items.length > 1 && e.key === 'ArrowRight') {
+        setActiveIndex((i) => (i + 1) % items.length);
+      } else if (items.length > 1 && e.key === 'ArrowLeft') {
+        setActiveIndex((i) => (i - 1 + items.length) % items.length);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, items.length]);
 
   if (!open || !section || !seat) return null;
 
@@ -141,15 +187,23 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   };
 
   const handleConfirm = () => {
-    onConfirmBooking(match.id, seat.id);
+    onConfirmBookings(
+      match.id,
+      items.map((item) => item.seat.id)
+    );
     setMode('success');
   };
 
   const handleRelease = () => {
+    const remaining = items.length - 1;
     onReleaseBooking(match.id, seat.id);
-    setMode('checkout');
-    setScanState('idle');
-    onClose();
+    if (remaining <= 0) {
+      setMode('checkout');
+      setScanState('idle');
+      onClose();
+    } else {
+      setActiveIndex((prev) => Math.max(0, Math.min(prev, remaining - 1)));
+    }
   };
 
   const handleHandheldMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -456,19 +510,49 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           </div>
         </div>
 
+        {/* Multi-Pass Switcher Bar (bottom-left) when viewing multiple passes */}
+        {isGroupBooking && (
+          <div className="absolute bottom-6 left-5 z-40 flex items-center gap-1.5 rounded-full border border-white/22 bg-[#0b1528]/92 p-1.5 text-xs text-white shadow-xl sm:left-7">
+            <button
+              type="button"
+              onClick={() => setActiveIndex((i) => (i - 1 + seatCount) % seatCount)}
+              aria-label="Previous pass"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/14 bg-white/8 text-[#e2ebf7] transition-colors hover:bg-white/18 hover:text-white"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <div className="px-2.5 text-center leading-tight">
+              <div className="font-display text-sm font-bold tracking-[0.06em] tabular-nums text-[#f2b705]">
+                PASS {safeIndex + 1} OF {seatCount}
+              </div>
+              <div className="text-[10px] font-medium tabular-nums text-[#b9cbe4]">
+                Sec {section.id} · R{seat.row} · S{seat.seat}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveIndex((i) => (i + 1) % seatCount)}
+              aria-label="Next pass"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/14 bg-white/8 text-[#e2ebf7] transition-colors hover:bg-white/18 hover:text-white"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         {/* Clean Rounded Glass Action Bar bottom-right so the hand stays completely unobstructed */}
         <div className="absolute bottom-6 right-5 z-40 flex items-center gap-3 sm:right-7">
           <button
             type="button"
             onClick={handleRelease}
-            className="rounded-full border border-white/22 bg-[#0b1528]/90 px-5 py-2.5 text-xs font-medium text-[#d8e3f2] shadow-lg transition-colors hover:bg-[#17284a] hover:text-white"
+            className="rounded-full border border-white/22 bg-[#0b1528]/90 px-4 py-2.5 text-xs font-medium text-[#d8e3f2] shadow-lg transition-colors hover:bg-[#17284a] hover:text-white sm:px-5"
           >
-            Release seat
+            {isGroupBooking ? 'Release this seat' : 'Release seat'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[#f2b705] px-6 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c]"
+            className="rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c] sm:px-6 sm:text-lg"
           >
             BACK TO STADIUM
           </button>
@@ -511,6 +595,62 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         >
           <X className="h-4 w-4" />
         </button>
+
+        {/* Multi-Seat Selector Strip when checking out or viewing group tickets */}
+        {isGroupBooking && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/14 bg-white/[0.04] px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {items.map((item, idx) => {
+                const isActive = idx === safeIndex;
+                return (
+                  <div
+                    key={item.seat.id}
+                    className={`inline-flex items-center rounded-full border text-[11px] font-semibold transition-all ${
+                      isActive
+                        ? 'border-[#f2b705] bg-[#f2b705] text-[#09111f]'
+                        : 'border-white/16 bg-white/8 text-[#dce6f5] hover:border-white/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveIndex(idx)}
+                      className="px-2.5 py-1 tabular-nums"
+                    >
+                      Sec {item.section.id} · R{item.seat.row} S{item.seat.seat}
+                    </button>
+                    {mode === 'checkout' && onRemovePendingSeat && items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRemovePendingSeat(item.seat.id);
+                          if (safeIndex >= items.length - 1) {
+                            setActiveIndex(Math.max(0, items.length - 2));
+                          }
+                        }}
+                        aria-label={`Remove Section ${item.section.id} Row ${item.seat.row} Seat ${item.seat.seat}`}
+                        className={`mr-1 flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
+                          isActive
+                            ? 'text-[#09111f]/75 hover:bg-[#09111f]/15 hover:text-[#09111f]'
+                            : 'text-[#a8bad4] hover:bg-white/15 hover:text-white'
+                        }`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="shrink-0 pl-2 text-right">
+              <div className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#9fb2cc]">
+                {seatCount} TICKETS TOTAL
+              </div>
+              <div className="font-display text-xl font-extrabold leading-none tabular-nums text-[#f2b705]">
+                ${totalPrice}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Cropped Official Pass Card (top artwork preserved as-is; UI overlaid in white strip) */}
         <div
@@ -656,14 +796,18 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div className="text-[8px] font-bold tracking-[0.12em] text-emerald-700 sm:text-[10px]">
-                      QR VERIFIED · {ticketRef}
+                      {isGroupBooking
+                        ? `GROUP CONFIRMED · PASS ${safeIndex + 1} OF ${seatCount}`
+                        : `QR VERIFIED · ${ticketRef}`}
                     </div>
                     <div className="font-display text-lg font-extrabold leading-tight tracking-wide text-[#0b1325] sm:text-[26px]">
-                      BOOKING SUCCESSFUL
+                      {isGroupBooking ? `${seatCount} TICKETS BOOKED` : 'BOOKING SUCCESSFUL'}
                     </div>
                     <div className="truncate text-[8.5px] font-medium tabular-nums text-slate-600 sm:text-[11px]">
                       v {match.opponent} · {match.shortDate} · Sec {section.id}, Row {seat.row}, Seat {seat.seat} ·{' '}
-                      <span className="font-bold text-[#0b1325]">${displayPrice}</span>
+                      <span className="font-bold text-[#0b1325]">
+                        {isGroupBooking ? `Total $${totalPrice}` : `$${displayPrice}`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -688,9 +832,13 @@ export const TicketModal: React.FC<TicketModalProps> = ({
             <>
               <p className="text-[11px] text-[#cbd7e8] sm:text-xs">
                 {scanState === 'idle'
-                  ? 'Scan the QR code on the pass, then confirm your booking.'
+                  ? isGroupBooking
+                    ? `Scan QR to verify, then lock all ${seatCount} group seats ($${totalPrice}).`
+                    : 'Scan the QR code on the pass, then confirm your booking.'
                   : scanState === 'scanning'
                   ? 'Verifying Spotify Camp Nou match pass...'
+                  : isGroupBooking
+                  ? `QR verified. Ready to lock all ${seatCount} seats.`
                   : 'QR verified. Ready to lock your seat.'}
               </p>
 
@@ -710,10 +858,14 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c] sm:flex-none"
+                  className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c] sm:flex-none"
                 >
                   <Check className="h-4 w-4 stroke-[2.6]" />
-                  <span>CONFIRM BOOKING</span>
+                  <span>
+                    {isGroupBooking
+                      ? `CONFIRM ${seatCount} TICKETS · $${totalPrice}`
+                      : 'CONFIRM BOOKING'}
+                  </span>
                 </button>
               </div>
             </>
@@ -724,7 +876,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 onClick={handleRelease}
                 className="rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-medium text-[#d4dfee] transition-colors hover:bg-white/18 hover:text-white"
               >
-                Release seat
+                {isGroupBooking ? 'Release this seat' : 'Release seat'}
               </button>
 
               <div className="flex flex-1 items-center justify-end gap-2.5 sm:flex-none">
@@ -738,10 +890,10 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMode('handheld')}
-                  className="flex items-center justify-center gap-2 rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c]"
+                  className="flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c]"
                 >
                   <Ticket className="h-4 w-4" />
-                  <span>VIEW TICKET</span>
+                  <span>{isGroupBooking ? `VIEW ${seatCount} TICKETS` : 'VIEW TICKET'}</span>
                 </button>
               </div>
             </>

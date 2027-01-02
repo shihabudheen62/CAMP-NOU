@@ -84,11 +84,13 @@ export interface BuiltArena {
     sectionId: string | null,
     heldSeatIds: Set<string>,
     hoveredSeatId: string | null,
-    activeSeatId?: string | null
+    activeSeatId?: string | null,
+    selectedSeatIds?: Set<string>
   ) => InteractiveSeatMesh[];
   updateActiveSeatColors: (
     heldSeatIds: Set<string>,
-    hoveredSeatId: string | null
+    hoveredSeatId: string | null,
+    selectedSeatIds?: Set<string>
   ) => void;
   updateSectionVisuals: (
     hoveredSectionId: string | null,
@@ -5692,6 +5694,7 @@ export function buildArena(
   const COLOR_FREE = 0x1b8f62;   // calm, realistic stadium emerald = Open to Book (zero harsh neon glare)
   const COLOR_TAKEN = 0x162133;  // deep matte charcoal-navy = Occupied by fan
   const COLOR_HELD = 0xdca812;   // refined Catalan gold = Your Booked Seat
+  const COLOR_CART = 0x2689ff;   // vibrant Camp Nou sky-royal blue = Group Selected Seat
   const COLOR_HOVER = 0xe2ece7;  // soft crisp highlight when hovered
 
   function restoreHiddenInstancedSection() {
@@ -5734,18 +5737,27 @@ export function buildArena(
   function applySeatStyle(
     item: InteractiveSeatMesh,
     heldSeatIds: Set<string>,
-    hoveredSeatId: string | null
+    hoveredSeatId: string | null,
+    selectedSeatIds?: Set<string>
   ) {
     const isHeld = heldSeatIds.has(item.seatId);
+    const isSelected = Boolean(selectedSeatIds && selectedSeatIds.has(item.seatId));
     const isHovered = hoveredSeatId === item.seatId;
     const backMat = item.backrest.material as THREE.MeshStandardMaterial;
     const cushMat = item.cushion.material as THREE.MeshStandardMaterial;
 
     if (isHovered) {
-      backMat.color.setHex(COLOR_HOVER);
-      backMat.emissive.setHex(0x32423a);
-      cushMat.color.setHex(0xd4e2dc);
-      cushMat.emissive.setHex(0x202b25);
+      if (isSelected) {
+        backMat.color.setHex(0x8bc9ff);
+        backMat.emissive.setHex(0x1b4d8a);
+        cushMat.color.setHex(0x6fb7ff);
+        cushMat.emissive.setHex(0x133866);
+      } else {
+        backMat.color.setHex(COLOR_HOVER);
+        backMat.emissive.setHex(0x32423a);
+        cushMat.color.setHex(0xd4e2dc);
+        cushMat.emissive.setHex(0x202b25);
+      }
       item.group.position.set(
         item.basePos.x - item.normal.x * 0.16,
         item.basePos.y + 0.18,
@@ -5760,6 +5772,16 @@ export function buildArena(
         item.basePos.x,
         item.basePos.y + 0.06,
         item.basePos.z
+      );
+    } else if (isSelected) {
+      backMat.color.setHex(COLOR_CART);
+      backMat.emissive.setHex(0x0c346b);
+      cushMat.color.setHex(0x1d70db);
+      cushMat.emissive.setHex(0x08234a);
+      item.group.position.set(
+        item.basePos.x - item.normal.x * 0.08,
+        item.basePos.y + 0.11,
+        item.basePos.z - item.normal.z * 0.08
       );
     } else if (item.status === 'available') {
       backMat.color.setHex(COLOR_FREE);
@@ -5780,7 +5802,8 @@ export function buildArena(
     sectionId: string | null,
     heldSeatIds: Set<string>,
     hoveredSeatId: string | null,
-    activeSeatId: string | null = null
+    activeSeatId: string | null = null,
+    selectedSeatIds?: Set<string>
   ): InteractiveSeatMesh[] {
     clearActiveSectionSeats();
     syncStadiumCrowd(sectionId, heldSeatIds);
@@ -5890,7 +5913,7 @@ export function buildArena(
         normal: new THREE.Vector3(wp.nx, 0, wp.nz),
         yawFacingRink: wp.yawFacingRink,
       };
-      applySeatStyle(item, heldSeatIds, hoveredSeatId);
+      applySeatStyle(item, heldSeatIds, hoveredSeatId, selectedSeatIds);
       built.push(item);
     }
 
@@ -5898,9 +5921,13 @@ export function buildArena(
     return built;
   }
 
-  function updateActiveSeatColors(heldSeatIds: Set<string>, hoveredSeatId: string | null) {
+  function updateActiveSeatColors(
+    heldSeatIds: Set<string>,
+    hoveredSeatId: string | null,
+    selectedSeatIds?: Set<string>
+  ) {
     for (const item of currentInteractiveSeats) {
-      applySeatStyle(item, heldSeatIds, hoveredSeatId);
+      applySeatStyle(item, heldSeatIds, hoveredSeatId, selectedSeatIds);
     }
   }
 

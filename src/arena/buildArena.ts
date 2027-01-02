@@ -63,6 +63,7 @@ export interface InteractiveSeatMesh {
 }
 
 export type TimeOfDayMode = 'night' | 'day';
+export type WeatherMode = 'clear' | 'rain' | 'snow';
 
 export interface BuiltArena {
   root: THREE.Group;
@@ -76,6 +77,7 @@ export interface BuiltArena {
   updateSky: (cameraPos: THREE.Vector3, elapsedSec: number, dt: number) => void;
   setMatchTime: (timeStr: string) => void;
   setTimeOfDay: (mode: TimeOfDayMode) => void;
+  setWeatherMode: (mode: WeatherMode) => void;
   getDayFactor: () => number;
   setRoofOpen: (open: boolean) => void;
   setSprinklersEnabled: (enabled: boolean) => void;
@@ -348,66 +350,237 @@ function createRectToOvalCapGeometry(
 }
 
 /**
- * Creates a composite 3D football goal (posts, crossbar, rear stanchions, taut white netting).
+ * Creates an authentic Barclays Premier League free-hanging stanchion-pole football goal:
+ * - White aluminum front goalposts & crossbar with mitered corner joints
+ * - Single slim bottom ground base rod ONLY (no rigid upper/rear metal cage)
+ * - Two tall free-standing corner stanchion poles planted behind the back corners
+ * - Two taut angled corner tension cables pulling the upper rear corners of the box net up to the poles
+ * - Subdivided box netting with uniform square twine UVs and natural subtle tensioned catenary drape
  */
 function createFootballGoal(
   frameMat: THREE.Material,
-  netMat: THREE.Material
+  netMat: THREE.Material,
+  groundBarMat: THREE.Material,
+  stanchionPoleMat: THREE.Material,
+  cableMat: THREE.Material,
+  track: <T extends { dispose: () => void }>(item: T) => T
 ): THREE.Group {
   const g = new THREE.Group();
   const goalWidth = 7.32;
+  const halfW = goalWidth / 2;
   const goalHeight = 2.44;
   const goalDepth = 2.25;
   const postRadius = 0.085;
+  const groundBarRadius = 0.036;
+  const groundBarY = 0.038;
 
-  const postGeo = new THREE.CylinderGeometry(postRadius, postRadius, goalHeight, 10);
-  const leftPost = new THREE.Mesh(postGeo, frameMat);
-  leftPost.position.set(0, goalHeight / 2, -goalWidth / 2);
-  g.add(leftPost);
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const addSegmentCylinder = (
+    p0: THREE.Vector3,
+    p1: THREE.Vector3,
+    rBottom: number,
+    rTop: number,
+    mat: THREE.Material,
+    radialSegs = 8
+  ) => {
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = dir.length();
+    if (len < 0.001) return;
+    const geo = track(new THREE.CylinderGeometry(rTop, rBottom, len, radialSegs));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(p0).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(upAxis, dir.normalize());
+    g.add(mesh);
+  };
 
-  const rightPost = new THREE.Mesh(postGeo, frameMat);
-  rightPost.position.set(0, goalHeight / 2, goalWidth / 2);
-  g.add(rightPost);
+  // 1) Front Goalposts, Crossbar, Mitered Corner Elbows & Ground Sockets
+  const postGeo = track(new THREE.CylinderGeometry(postRadius, postRadius, goalHeight, 12));
+  const cornerSphereGeo = track(new THREE.SphereGeometry(postRadius * 1.02, 10, 10));
+  const socketCollarGeo = track(new THREE.CylinderGeometry(0.115, 0.13, 0.05, 10));
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(postGeo, frameMat);
+    post.position.set(0, goalHeight / 2, side * halfW);
+    g.add(post);
 
-  const barGeo = new THREE.CylinderGeometry(postRadius, postRadius, goalWidth + postRadius, 10);
+    const elbow = new THREE.Mesh(cornerSphereGeo, frameMat);
+    elbow.position.set(0, goalHeight, side * halfW);
+    g.add(elbow);
+
+    const collar = new THREE.Mesh(socketCollarGeo, stanchionPoleMat);
+    collar.position.set(0, 0.025, side * halfW);
+    g.add(collar);
+  }
+
+  const barGeo = track(new THREE.CylinderGeometry(postRadius, postRadius, goalWidth, 12));
   barGeo.rotateX(Math.PI / 2);
   const crossbar = new THREE.Mesh(barGeo, frameMat);
   crossbar.position.set(0, goalHeight, 0);
   g.add(crossbar);
 
-  // Rear frame box stanchions
-  const backGeo = new THREE.CylinderGeometry(0.05, 0.05, goalHeight, 8);
-  const topDepthGeo = new THREE.CylinderGeometry(0.05, 0.05, goalDepth, 8);
-  topDepthGeo.rotateZ(Math.PI / 2);
+  // 2) Bottom-ONLY Weighted Ground Base Bar (U-shaped slim rod resting flat on the turf)
+  const sideGroundGeo = track(new THREE.CylinderGeometry(groundBarRadius, groundBarRadius, goalDepth, 8));
+  sideGroundGeo.rotateZ(Math.PI / 2);
+  const rearGroundGeo = track(new THREE.CylinderGeometry(groundBarRadius, groundBarRadius, goalWidth, 8));
+  rearGroundGeo.rotateX(Math.PI / 2);
+  const groundElbowGeo = track(new THREE.SphereGeometry(groundBarRadius * 1.12, 8, 8));
+
   for (const side of [-1, 1]) {
-    const bp = new THREE.Mesh(backGeo, frameMat);
-    bp.position.set(-goalDepth, goalHeight / 2, side * goalWidth / 2);
-    g.add(bp);
+    const sideRod = new THREE.Mesh(sideGroundGeo, groundBarMat);
+    sideRod.position.set(-goalDepth / 2, groundBarY, side * halfW);
+    g.add(sideRod);
 
-    const td = new THREE.Mesh(topDepthGeo, frameMat);
-    td.position.set(-goalDepth / 2, goalHeight, side * goalWidth / 2);
-    g.add(td);
+    const rearElbow = new THREE.Mesh(groundElbowGeo, groundBarMat);
+    rearElbow.position.set(-goalDepth, groundBarY, side * halfW);
+    g.add(rearElbow);
+  }
+  const rearRod = new THREE.Mesh(rearGroundGeo, groundBarMat);
+  rearRod.position.set(-goalDepth, groundBarY, 0);
+  g.add(rearRod);
 
-    const bd = new THREE.Mesh(topDepthGeo, frameMat);
-    bd.position.set(-goalDepth / 2, 0.04, side * goalWidth / 2);
-    g.add(bd);
+  // 3) Two Free-Standing Tall Corner Stanchion Poles & Diagonal Corner Tension Cables
+  const poleBaseX = -3.32;
+  const poleBaseZAbs = halfW + 0.56;
+  const poleTopX = -3.48;
+  const poleTopZAbs = halfW + 0.68;
+  const poleTopY = 3.58;
+
+  const poleSocketGeo = track(new THREE.CylinderGeometry(0.085, 0.105, 0.09, 10));
+  const pulleyCapGeo = track(new THREE.CylinderGeometry(0.068, 0.056, 0.11, 10));
+  const knotRingGeo = track(new THREE.SphereGeometry(0.036, 8, 8));
+
+  for (const side of [-1, 1]) {
+    const poleBase = new THREE.Vector3(poleBaseX, 0.0, side * poleBaseZAbs);
+    const poleTop = new THREE.Vector3(poleTopX, poleTopY, side * poleTopZAbs);
+
+    // Tall slightly raked dark-anodized Premier League stanchion pole
+    addSegmentCylinder(poleBase, poleTop, 0.056, 0.044, stanchionPoleMat, 10);
+
+    const poleSocket = new THREE.Mesh(poleSocketGeo, stanchionPoleMat);
+    poleSocket.position.set(poleBase.x, 0.045, poleBase.z);
+    g.add(poleSocket);
+
+    const pulleyCap = new THREE.Mesh(pulleyCapGeo, frameMat);
+    pulleyCap.position.set(poleTop.x, poleTop.y + 0.02, poleTop.z);
+    g.add(pulleyCap);
+
+    // Top-rear corner of the box net pulled taut by the angled corner tension rope
+    const netTopRearCorner = new THREE.Vector3(-goalDepth, goalHeight, side * halfW);
+    const netTopFrontCorner = new THREE.Vector3(-postRadius * 0.6, goalHeight, side * halfW);
+    const netBotRearCorner = new THREE.Vector3(-goalDepth, groundBarY, side * halfW);
+    const pulleyAnchor = new THREE.Vector3(poleTop.x + 0.03, poleTop.y - 0.05, poleTop.z - side * 0.03);
+
+    // Primary angled corner tension cable from upper-rear net corner UP & OUT to stanchion pole top
+    addSegmentCylinder(netTopRearCorner, pulleyAnchor, 0.018, 0.018, cableMat, 6);
+
+    // Subtle corner attachment cleat knot at the pulled net corner
+    const cornerKnot = new THREE.Mesh(knotRingGeo, frameMat);
+    cornerKnot.position.copy(netTopRearCorner);
+    g.add(cornerKnot);
+
+    // Slim white braided top-side headline cord (no metal bar on top!)
+    addSegmentCylinder(netTopFrontCorner, netTopRearCorner, 0.014, 0.014, cableMat, 6);
+
+    // Subtle vertical rear corner tension twine & ground anchor tie-back cord to stanchion base
+    addSegmentCylinder(netTopRearCorner, netBotRearCorner, 0.012, 0.012, cableMat, 6);
+    addSegmentCylinder(
+      netBotRearCorner,
+      new THREE.Vector3(poleBase.x, 0.08, poleBase.z),
+      0.011,
+      0.011,
+      cableMat,
+      6
+    );
   }
 
-  // Semi-transparent rear/top/side net shell
-  const backNet = new THREE.Mesh(new THREE.PlaneGeometry(goalWidth, goalHeight), netMat);
-  backNet.rotation.y = Math.PI / 2;
-  backNet.position.set(-goalDepth, goalHeight / 2, 0);
-  g.add(backNet);
+  // Gently sagging taut top-back headline rope between the two pulled upper rear corners
+  const topBackDip = 0.065;
+  const topBackCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-goalDepth, goalHeight, -halfW),
+    new THREE.Vector3(-goalDepth, goalHeight - topBackDip * 2.0, 0),
+    new THREE.Vector3(-goalDepth, goalHeight, halfW)
+  );
+  const topBackRopeGeo = track(new THREE.TubeGeometry(topBackCurve, 14, 0.014, 6, false));
+  g.add(new THREE.Mesh(topBackRopeGeo, cableMat));
 
-  const topNet = new THREE.Mesh(new THREE.PlaneGeometry(goalDepth, goalWidth), netMat);
-  topNet.rotation.x = -Math.PI / 2;
-  topNet.position.set(-goalDepth / 2, goalHeight, 0);
-  g.add(topNet);
+  // 4) Tensioned Box Netting Panels (uniform square twine UVs + realistic subtle catenary drape)
+  const MESH_TILE_M = 0.92; // 8 square net holes per 0.92m => realistic ~11.5cm Premier League squares
+  const buildNetPanel = (
+    segU: number,
+    segV: number,
+    uSpanM: number,
+    vSpanM: number,
+    samplePoint: (u: number, v: number, out: THREE.Vector3) => void
+  ): THREE.BufferGeometry => {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const pt = new THREE.Vector3();
 
+    for (let iv = 0; iv <= segV; iv++) {
+      const v = iv / segV;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        samplePoint(u, v, pt);
+        positions.push(pt.x, pt.y, pt.z);
+        uvs.push((u * uSpanM) / MESH_TILE_M, (v * vSpanM) / MESH_TILE_M);
+      }
+    }
+
+    const rowStride = segU + 1;
+    for (let iv = 0; iv < segV; iv++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const a = iv * rowStride + iu;
+        const b = a + 1;
+        const c = (iv + 1) * rowStride + iu;
+        const d = c + 1;
+        indices.push(a, b, c);
+        indices.push(b, d, c);
+      }
+    }
+
+    const geo = track(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Back Net Panel (spans Z = -halfW..+halfW, Y = groundBarY..top-back curve, gentle natural drape)
+  const backNetGeo = buildNetPanel(14, 8, goalWidth, goalHeight, (u, v, out) => {
+    const z = -halfW + u * goalWidth;
+    const midZ = 4 * u * (1 - u); // 0 at pulled corners, 1 at center
+    const topY = goalHeight - topBackDip * midZ;
+    const y = groundBarY + v * (topY - groundBarY);
+    const midY = 4 * v * (1 - v);
+    const gentleBillow = 0.055 * midZ * midY;
+    out.set(-goalDepth - gentleBillow, y, z);
+  });
+  g.add(new THREE.Mesh(backNetGeo, netMat));
+
+  // Top Roof Net Panel (spans X = 0..-goalDepth, Z = -halfW..+halfW, pulled crisp into the two upper corners)
+  const topNetGeo = buildNetPanel(14, 6, goalWidth, goalDepth, (u, v, out) => {
+    const z = -halfW + u * goalWidth;
+    const x = -v * goalDepth;
+    const midZ = 4 * u * (1 - u);
+    const midX = 4 * v * (1 - v);
+    const sag = topBackDip * midZ * v + 0.045 * midX * (0.45 + 0.55 * midZ);
+    out.set(x, goalHeight - sag, z);
+  });
+  g.add(new THREE.Mesh(topNetGeo, netMat));
+
+  // Left & Right Side Net Panels (taut from front post to pulled rear corner and bottom ground bar)
   for (const side of [-1, 1]) {
-    const sideNet = new THREE.Mesh(new THREE.PlaneGeometry(goalDepth, goalHeight), netMat);
-    sideNet.position.set(-goalDepth / 2, goalHeight / 2, side * goalWidth / 2);
-    g.add(sideNet);
+    const sideNetGeo = buildNetPanel(8, 8, goalDepth, goalHeight, (u, v, out) => {
+      const x = -u * goalDepth;
+      const midX = 4 * u * (1 - u);
+      const topY = goalHeight - 0.025 * midX;
+      const y = groundBarY + v * (topY - groundBarY);
+      const midY = 4 * v * (1 - v);
+      const inwardPull = 0.03 * midX * midY;
+      out.set(x, y, side * (halfW - inwardPull));
+    });
+    g.add(new THREE.Mesh(sideNetGeo, netMat));
   }
 
   return g;
@@ -2058,6 +2231,7 @@ export function buildArena(
   let updateRoofAnim: (dt: number) => void = () => {};
   let updateCheeringCrowd: (elapsedSec: number) => void = () => {};
   let updatePitchPrep: (elapsedSec: number, dt: number) => void = () => {};
+  let updateWeather: (elapsedSec: number, dt: number) => void = () => {};
 
   const updateAllLiving = (elapsedSec: number, dt: number) => {
     updateLivingDetails(elapsedSec, dt);
@@ -2066,6 +2240,7 @@ export function buildArena(
     updateRoofAnim(dt);
     updateCheeringCrowd(elapsedSec);
     updatePitchPrep(elapsedSec, dt);
+    updateWeather(elapsedSec, dt);
   };
   updateFireworks(0, 0.016);
   updatePerimeterAds(0, 0);
@@ -2157,28 +2332,45 @@ export function buildArena(
     root.add(dg);
   }
 
-  // Football Goals (rear nets extend 2.25m outward behind each white goal line, well in front of ad boards!)
-  const goalFrameMat = track(new THREE.MeshStandardMaterial({ color: 0xf6f8fb, roughness: 0.25, metalness: 0.35 }));
+  // Barclays Premier League Free-Hanging Stanchion Goals (corner tension poles sit cleanly inside LED boards!)
+  const goalFrameMat = track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.24, metalness: 0.34 }));
+  const goalGroundBarMat = track(new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.36, metalness: 0.48 }));
+  const goalStanchionMat = track(new THREE.MeshStandardMaterial({ color: 0x202b3a, roughness: 0.38, metalness: 0.56 }));
+  const goalCableMat = track(new THREE.MeshStandardMaterial({ color: 0xeaf1f8, roughness: 0.52, metalness: 0.16 }));
   const goalNetMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xf2f6fa,
+      color: 0xf4f8fc,
       map: goalNetTex,
       transparent: true,
-      opacity: 0.92,
-      roughness: 0.85,
+      opacity: 0.94,
+      roughness: 0.84,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   // Goal frame local -X is the back net:
-  // westGoal at -goalX uses rotation.y = 0 (net extends to -X, behind west goal line)
-  const westGoal = createFootballGoal(goalFrameMat, goalNetMat);
+  // westGoal at -goalX uses rotation.y = 0 (net & corner poles extend to -X, behind west goal line)
+  const westGoal = createFootballGoal(
+    goalFrameMat,
+    goalNetMat,
+    goalGroundBarMat,
+    goalStanchionMat,
+    goalCableMat,
+    track
+  );
   westGoal.position.set(-goalX, 0.14, 0);
   westGoal.rotation.y = 0;
   root.add(westGoal);
 
-  // eastGoal at +goalX uses rotation.y = Math.PI (net extends to +X, behind east goal line)
-  const eastGoal = createFootballGoal(goalFrameMat, goalNetMat);
+  // eastGoal at +goalX uses rotation.y = Math.PI (net & corner poles extend to +X, behind east goal line)
+  const eastGoal = createFootballGoal(
+    goalFrameMat,
+    goalNetMat,
+    goalGroundBarMat,
+    goalStanchionMat,
+    goalCableMat,
+    track
+  );
   eastGoal.position.set(goalX, 0.14, 0);
   eastGoal.rotation.y = Math.PI;
   root.add(eastGoal);
@@ -3930,6 +4122,280 @@ export function buildArena(
   };
   applyRoofState(0);
   lastAppliedRoofProgress = 0;
+
+  // =========================================================
+  // 4B. ATMOSPHERIC STADIUM WEATHER (LIGHT RAIN & LIGHT SNOW)
+  // =========================================================
+  // Fully GPU-driven, canopy-aware weather particles (zero per-frame CPU allocations!)
+  let weatherTargetMode: WeatherMode = 'clear';
+  let rainBlend = 0;
+  let snowBlend = 0;
+
+  const setWeatherMode = (mode: WeatherMode) => {
+    weatherTargetMode = mode;
+  };
+
+  const weatherTimeUniform = { value: 0 };
+  const weatherRoofOpenUniform = { value: 0 };
+  const weatherDayUniform = { value: 0 };
+  const rainOpacityUniform = { value: 0 };
+  const snowOpacityUniform = { value: 0 };
+
+  // 1) Delicate Floodlit Light Rain Streaks (THREE.LineSegments — 1 single draw call)
+  const RAIN_DROP_COUNT = 1550;
+  const rainOrigins = new Float32Array(RAIN_DROP_COUNT * 2 * 3);
+  const rainParams = new Float32Array(RAIN_DROP_COUNT * 2 * 4); // speed, length, windX, windZ
+  const rainEnds = new Float32Array(RAIN_DROP_COUNT * 2); // 0 = bottom head, 1 = top tail
+
+  let wSeed = 48271;
+  const nextWeatherRand = () => {
+    wSeed = (wSeed * 16807) % 2147483647;
+    return (wSeed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < RAIN_DROP_COUNT; i++) {
+    // Concentrate ~58% inside the stadium bowl & pitch, ~42% across the immediate exterior skyline
+    const insideBowl = i < RAIN_DROP_COUNT * 0.58;
+    const rx = insideBowl ? (nextWeatherRand() - 0.5) * 116 : (nextWeatherRand() - 0.5) * 210;
+    const rz = insideBowl ? (nextWeatherRand() - 0.5) * 88 : (nextWeatherRand() - 0.5) * 175;
+    const ry = nextWeatherRand() * 76;
+
+    const speed = 21.0 + nextWeatherRand() * 9.5;
+    const streakLen = 1.45 + nextWeatherRand() * 0.95;
+    const windX = 2.0 + (nextWeatherRand() - 0.5) * 0.9;
+    const windZ = 0.75 + (nextWeatherRand() - 0.5) * 0.6;
+
+    for (let end = 0; end < 2; end++) {
+      const vIdx = i * 2 + end;
+      rainOrigins[vIdx * 3] = rx;
+      rainOrigins[vIdx * 3 + 1] = ry;
+      rainOrigins[vIdx * 3 + 2] = rz;
+
+      rainParams[vIdx * 4] = speed;
+      rainParams[vIdx * 4 + 1] = streakLen;
+      rainParams[vIdx * 4 + 2] = windX;
+      rainParams[vIdx * 4 + 3] = windZ;
+
+      rainEnds[vIdx] = end;
+    }
+  }
+
+  const rainGeo = track(new THREE.BufferGeometry());
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainOrigins, 3));
+  rainGeo.setAttribute('aRainParam', new THREE.BufferAttribute(rainParams, 4));
+  rainGeo.setAttribute('aEnd', new THREE.BufferAttribute(rainEnds, 1));
+
+  const rainMat = track(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: weatherTimeUniform,
+        uRoofOpen: weatherRoofOpenUniform,
+        uDayFactor: weatherDayUniform,
+        uIntensity: rainOpacityUniform,
+        uRoofY: { value: roofY + 0.6 },
+        uRoofRx: { value: OVAL_ROOF_RX - 2.0 },
+        uRoofRz: { value: OVAL_ROOF_RZ - 2.0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        attribute vec4 aRainParam;
+        attribute float aEnd;
+        uniform float uTime;
+        uniform float uRoofOpen;
+        uniform float uRoofY;
+        uniform float uRoofRx;
+        uniform float uRoofRz;
+        varying float vAlpha;
+        varying float vEnd;
+
+        void main() {
+          float fallSpan = 76.0;
+          float speed = aRainParam.x;
+          float streakLen = aRainParam.y;
+          float windX = aRainParam.z;
+          float windZ = aRainParam.w;
+
+          float y = mod(position.y - uTime * speed, fallSpan) + 0.18;
+          float fallDist = fallSpan - y;
+          float x = position.x + windX * (fallDist * 0.048);
+          float z = position.z + windZ * (fallDist * 0.048);
+
+          // Offset tail vertex back up along the raindrop trajectory
+          vec3 headPos = vec3(x, y, z);
+          vec3 tailOffset = normalize(vec3(-windX, speed * 0.34, -windZ)) * streakLen;
+          vec3 worldPos = headPos + tailOffset * aEnd;
+
+          // Respect closed retractable stadium canopy: mask raindrops under the closed roof footprint
+          float ovalNorm = (worldPos.x * worldPos.x) / (uRoofRx * uRoofRx)
+                         + (worldPos.z * worldPos.z) / (uRoofRz * uRoofRz);
+          float underRoof = (1.0 - smoothstep(0.84, 1.02, ovalNorm))
+                          * (1.0 - smoothstep(uRoofY - 1.5, uRoofY + 2.5, worldPos.y));
+          float canopyMask = 1.0 - underRoof * (1.0 - uRoofOpen);
+
+          float groundFade = smoothstep(0.18, 2.2, worldPos.y);
+          float topFade = 1.0 - smoothstep(66.0, 76.0, worldPos.y);
+          vAlpha = groundFade * topFade * canopyMask;
+          vEnd = aEnd;
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uIntensity;
+        uniform float uDayFactor;
+        varying float vAlpha;
+        varying float vEnd;
+
+        void main() {
+          float taper = mix(1.0, 0.14, vEnd);
+          float alpha = vAlpha * taper * uIntensity * mix(0.27, 0.21, uDayFactor);
+          if (alpha < 0.004) discard;
+          vec3 nightTint = vec3(0.76, 0.88, 1.0);
+          vec3 dayTint = vec3(0.86, 0.92, 0.98);
+          vec3 col = mix(nightTint, dayTint, uDayFactor);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    })
+  );
+
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.frustumCulled = false;
+  rainLines.visible = false;
+  root.add(rainLines);
+
+  // 2) Gentle Drifting Light Snowflakes (THREE.Points — 1 single draw call)
+  const SNOW_FLAKE_COUNT = 1350;
+  const snowOrigins = new Float32Array(SNOW_FLAKE_COUNT * 3);
+  const snowParams = new Float32Array(SNOW_FLAKE_COUNT * 4); // fallSpeed, swayAmp, swayFreq, phase
+  const snowSizes = new Float32Array(SNOW_FLAKE_COUNT);
+
+  for (let i = 0; i < SNOW_FLAKE_COUNT; i++) {
+    const insideBowl = i < SNOW_FLAKE_COUNT * 0.62;
+    snowOrigins[i * 3] = insideBowl ? (nextWeatherRand() - 0.5) * 118 : (nextWeatherRand() - 0.5) * 215;
+    snowOrigins[i * 3 + 1] = nextWeatherRand() * 76;
+    snowOrigins[i * 3 + 2] = insideBowl ? (nextWeatherRand() - 0.5) * 90 : (nextWeatherRand() - 0.5) * 180;
+
+    snowParams[i * 4] = 2.0 + nextWeatherRand() * 1.7;        // slow peaceful snowfall
+    snowParams[i * 4 + 1] = 0.9 + nextWeatherRand() * 1.5;    // gentle horizontal drift amplitude
+    snowParams[i * 4 + 2] = 0.45 + nextWeatherRand() * 0.65;  // drift frequency
+    snowParams[i * 4 + 3] = nextWeatherRand() * Math.PI * 2;  // phase
+
+    snowSizes[i] = 1.65 + nextWeatherRand() * 1.85;
+  }
+
+  const snowGeo = track(new THREE.BufferGeometry());
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowOrigins, 3));
+  snowGeo.setAttribute('aSnowParam', new THREE.BufferAttribute(snowParams, 4));
+  snowGeo.setAttribute('aSize', new THREE.BufferAttribute(snowSizes, 1));
+
+  const snowMat = track(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: weatherTimeUniform,
+        uRoofOpen: weatherRoofOpenUniform,
+        uDayFactor: weatherDayUniform,
+        uIntensity: snowOpacityUniform,
+        uRoofY: { value: roofY + 0.6 },
+        uRoofRx: { value: OVAL_ROOF_RX - 2.0 },
+        uRoofRz: { value: OVAL_ROOF_RZ - 2.0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        attribute vec4 aSnowParam;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uRoofOpen;
+        uniform float uRoofY;
+        uniform float uRoofRx;
+        uniform float uRoofRz;
+        varying float vAlpha;
+        varying float vTwinkle;
+
+        void main() {
+          float fallSpan = 76.0;
+          float speed = aSnowParam.x;
+          float swayAmp = aSnowParam.y;
+          float swayFreq = aSnowParam.z;
+          float phase = aSnowParam.w;
+
+          float y = mod(position.y - uTime * speed, fallSpan) + 0.22;
+          float driftX = sin(uTime * swayFreq + phase) * swayAmp
+                       + cos(uTime * swayFreq * 0.52 + phase * 1.7) * (swayAmp * 0.45);
+          float driftZ = cos(uTime * swayFreq * 0.85 + phase * 1.3) * swayAmp;
+
+          vec3 worldPos = vec3(position.x + driftX, y, position.z + driftZ);
+
+          // Respect closed retractable stadium canopy
+          float ovalNorm = (worldPos.x * worldPos.x) / (uRoofRx * uRoofRx)
+                         + (worldPos.z * worldPos.z) / (uRoofRz * uRoofRz);
+          float underRoof = (1.0 - smoothstep(0.84, 1.02, ovalNorm))
+                          * (1.0 - smoothstep(uRoofY - 1.5, uRoofY + 2.5, worldPos.y));
+          float canopyMask = 1.0 - underRoof * (1.0 - uRoofOpen);
+
+          float groundFade = smoothstep(0.22, 2.4, worldPos.y);
+          float topFade = 1.0 - smoothstep(66.0, 76.0, worldPos.y);
+          vAlpha = groundFade * topFade * canopyMask;
+          vTwinkle = 0.78 + 0.22 * sin(uTime * 2.6 + phase * 4.0);
+
+          vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          float persp = aSize * (155.0 / max(-mvPosition.z, 1.0));
+          gl_PointSize = clamp(persp, 1.5, 5.2);
+        }
+      `,
+      fragmentShader: `
+        uniform float uIntensity;
+        uniform float uDayFactor;
+        varying float vAlpha;
+        varying float vTwinkle;
+
+        void main() {
+          float dist = length(gl_PointCoord - vec2(0.5));
+          if (dist > 0.5) discard;
+          float softDisc = smoothstep(0.5, 0.08, dist);
+          float alpha = softDisc * vAlpha * vTwinkle * uIntensity * mix(0.68, 0.56, uDayFactor);
+          if (alpha < 0.005) discard;
+          vec3 col = mix(vec3(0.92, 0.96, 1.0), vec3(0.98, 0.99, 1.0), uDayFactor);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    })
+  );
+
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.frustumCulled = false;
+  snowPoints.visible = false;
+  root.add(snowPoints);
+
+  updateWeather = (elapsedSec: number, dt: number) => {
+    const safeDt = Math.min(dt, 0.08);
+    const targetRain = weatherTargetMode === 'rain' ? 1.0 : 0.0;
+    const targetSnow = weatherTargetMode === 'snow' ? 1.0 : 0.0;
+    const damp = Math.min(1, safeDt * 2.2);
+
+    rainBlend += (targetRain - rainBlend) * damp;
+    snowBlend += (targetSnow - snowBlend) * damp;
+    if (Math.abs(targetRain - rainBlend) < 0.002) rainBlend = targetRain;
+    if (Math.abs(targetSnow - snowBlend) < 0.002) snowBlend = targetSnow;
+
+    weatherTimeUniform.value = elapsedSec;
+    weatherRoofOpenUniform.value = roofProgress;
+    weatherDayUniform.value = dayFactor;
+    rainOpacityUniform.value = rainBlend;
+    snowOpacityUniform.value = snowBlend;
+
+    rainLines.visible = rainBlend > 0.005;
+    snowPoints.visible = snowBlend > 0.005;
+
+    // Subtle damp pitch sheen during light rain (reflects Camp Nou floodlights nicely)
+    const targetRoughness = 0.92 - rainBlend * 0.28 * roofProgress - snowBlend * 0.05 * roofProgress;
+    if (Math.abs(pitchMat.roughness - targetRoughness) > 0.002) {
+      pitchMat.roughness = targetRoughness;
+    }
+  };
 
   // Full-stadium oval invisible click proxy (layer 3) so clicking ANYWHERE on the covered stadium opens the roof!
   const roofHitMat = track(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
@@ -5979,6 +6445,7 @@ export function buildArena(
     updateSky,
     setMatchTime,
     setTimeOfDay,
+    setWeatherMode,
     getDayFactor,
     setRoofOpen,
     setSprinklersEnabled,

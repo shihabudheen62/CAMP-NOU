@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
-import { TimeOfDayMode } from './arena/buildArena';
+import { TimeOfDayMode, WeatherMode } from './arena/buildArena';
 import {
   DEFAULT_MATCH_ID,
   getMatchById,
@@ -50,6 +50,8 @@ interface TicketModalSession {
 }
 
 const MAX_GROUP_SEATS = 8;
+const WEATHER_CYCLE_ORDER: WeatherMode[] = ['clear', 'rain', 'snow'];
+const WEATHER_CYCLE_INTERVAL_MS = 25_000;
 
 function resolveSeatItem(seatId: string): TicketSeatItem | null {
   const secId = seatId.split('-')[0];
@@ -93,11 +95,34 @@ export default function App() {
   const [sprinklersOn, setSprinklersOn] = useState(true);
   const [mowersOn, setMowersOn] = useState(true);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayMode>('night');
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>('clear');
+  const [autoWeatherCycle, setAutoWeatherCycle] = useState(true);
   const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
   const [resetToken, setResetToken] = useState(0);
 
   const anthemAudioRef = useRef<HTMLAudioElement | null>(null);
   const anthemUserPausedRef = useRef(false);
+
+  // Automatic 1-minute weather cycle: Clear -> Light Rain -> Light Snow -> Clear
+  useEffect(() => {
+    if (!autoWeatherCycle) return;
+    const timer = window.setInterval(() => {
+      setWeatherMode((prev) => {
+        const idx = WEATHER_CYCLE_ORDER.indexOf(prev);
+        return WEATHER_CYCLE_ORDER[(idx + 1) % WEATHER_CYCLE_ORDER.length];
+      });
+    }, WEATHER_CYCLE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [autoWeatherCycle]);
+
+  const handleSelectWeatherMode = useCallback((mode: WeatherMode) => {
+    setWeatherMode(mode);
+    setAutoWeatherCycle(false);
+  }, []);
+
+  const handleToggleAutoWeather = useCallback(() => {
+    setAutoWeatherCycle((v) => !v);
+  }, []);
 
   // Initialize FC Barcelona stadium anthem audio (autoplays on load if permitted, otherwise on first tap / canopy open)
   useEffect(() => {
@@ -612,6 +637,7 @@ export default function App() {
         selectedSeatIds={currentMatchCartSeatIds}
         matchTime={selectedMatch.time}
         timeOfDay={timeOfDay}
+        weatherMode={weatherMode}
         roofOpen={roofOpen}
         sprinklersOn={sprinklersOn}
         mowersOn={mowersOn}
@@ -1251,6 +1277,10 @@ export default function App() {
         onReleaseTicket={handleReleaseByKey}
         timeOfDay={timeOfDay}
         onChangeTimeOfDay={setTimeOfDay}
+        weatherMode={weatherMode}
+        onChangeWeatherMode={handleSelectWeatherMode}
+        autoWeatherCycle={autoWeatherCycle}
+        onToggleAutoWeather={handleToggleAutoWeather}
         isAnthemPlaying={isAnthemPlaying}
         onToggleAnthem={handleToggleAnthem}
         roofOpen={roofOpen}

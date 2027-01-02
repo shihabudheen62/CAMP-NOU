@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import {
   Calendar,
   Check,
+  CloudRain,
+  CloudSun,
   Crown,
   Droplets,
   Eye,
@@ -13,7 +15,9 @@ import {
   Pencil,
   Play,
   QrCode,
+  RefreshCw,
   SlidersHorizontal,
+  Snowflake,
   Sun,
   Ticket,
   Trash2,
@@ -21,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { ARENA_SECTIONS, ArenaSection, TIER_CONFIGS, TierId, getSectionGateLabel } from '../arena/arenaData';
-import { TimeOfDayMode } from '../arena/buildArena';
+import { TimeOfDayMode, WeatherMode } from '../arena/buildArena';
 import { MatchFixture, getMatchById, getMatchTicketPrice, parseBookingKey } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
@@ -51,6 +55,10 @@ interface SectionDrawerProps {
   onReleaseTicket: (bookingKey: string) => void;
   timeOfDay: TimeOfDayMode;
   onChangeTimeOfDay: (mode: TimeOfDayMode) => void;
+  weatherMode: WeatherMode;
+  onChangeWeatherMode: (mode: WeatherMode) => void;
+  autoWeatherCycle: boolean;
+  onToggleAutoWeather: () => void;
   isAnthemPlaying: boolean;
   onToggleAnthem: () => void;
   roofOpen: boolean;
@@ -344,6 +352,10 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
   onReleaseTicket,
   timeOfDay,
   onChangeTimeOfDay,
+  weatherMode,
+  onChangeWeatherMode,
+  autoWeatherCycle,
+  onToggleAutoWeather,
   isAnthemPlaying,
   onToggleAnthem,
   roofOpen,
@@ -976,6 +988,99 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     >
                       <Sun className="h-3 w-3" />
                       Day
+                    </button>
+                  </div>
+                </div>
+
+                {/* Stadium Weather Segmented Switch (Clear / Light Rain / Light Snow) */}
+                <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                          weatherMode === 'rain'
+                            ? 'border-sky-400/50 bg-sky-500/16 text-sky-300'
+                            : weatherMode === 'snow'
+                            ? 'border-cyan-300/55 bg-cyan-400/16 text-cyan-200'
+                            : 'border-white/14 bg-[#0d1930] text-[#f2b705]'
+                        }`}
+                      >
+                        {weatherMode === 'rain' ? (
+                          <CloudRain className="h-4 w-4" />
+                        ) : weatherMode === 'snow' ? (
+                          <Snowflake className="h-4 w-4" />
+                        ) : (
+                          <CloudSun className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-white">Stadium Weather</div>
+                        <div className="text-[11px] text-[#8ea3c2]">
+                          {weatherMode === 'rain'
+                            ? 'Light drizzle'
+                            : weatherMode === 'snow'
+                            ? 'Gentle snowfall'
+                            : 'Clear sky'}
+                          {autoWeatherCycle ? ' · Auto 25s' : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onToggleAutoWeather}
+                      aria-pressed={autoWeatherCycle}
+                      title="Automatically cycle Clear, Rain, and Snow every 25 seconds"
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-all ${
+                        autoWeatherCycle
+                          ? 'border-[#f2b705]/60 bg-[#f2b705]/18 text-[#f6cf59]'
+                          : 'border-white/16 bg-white/[0.06] text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>Auto</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-full border border-white/14 bg-[#081020] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onChangeWeatherMode('clear')}
+                      aria-pressed={weatherMode === 'clear'}
+                      className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
+                        weatherMode === 'clear'
+                          ? 'bg-[#f2b705] text-[#09111f] shadow-sm'
+                          : 'text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <CloudSun className="h-3 w-3" />
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeWeatherMode('rain')}
+                      aria-pressed={weatherMode === 'rain'}
+                      className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
+                        weatherMode === 'rain'
+                          ? 'bg-[#2689ff] text-white shadow-sm'
+                          : 'text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <CloudRain className="h-3 w-3" />
+                      Rain
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeWeatherMode('snow')}
+                      aria-pressed={weatherMode === 'snow'}
+                      className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
+                        weatherMode === 'snow'
+                          ? 'bg-cyan-400 text-[#09111f] shadow-sm'
+                          : 'text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <Snowflake className="h-3 w-3" />
+                      Snow
                     </button>
                   </div>
                 </div>

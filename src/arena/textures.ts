@@ -970,35 +970,47 @@ export function createPitchRoughnessTexture(maxAnisotropy: number): THREE.Canvas
 }
 
 /**
- * Generates crisp woven white football goal net texture with transparent openings.
+ * Generates crisp woven white Barclays Premier League football goal net texture with transparent openings.
  */
 export function createGoalNetTexture(): THREE.CanvasTexture {
-  const s = 128;
+  const s = 256;
   const canvas = document.createElement('canvas');
   canvas.width = s;
   canvas.height = s;
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, s, s);
-  ctx.strokeStyle = 'rgba(244, 248, 252, 0.85)';
-  ctx.lineWidth = 3;
-  const step = 16;
+  const step = 32;
+
+  // Fine crisp white woven twine mesh
+  ctx.strokeStyle = 'rgba(246, 250, 255, 0.90)';
+  ctx.lineWidth = 3.2;
   for (let i = 0; i <= s; i += step) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
     ctx.lineTo(i, s);
     ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(0, i);
     ctx.lineTo(s, i);
     ctx.stroke();
   }
 
+  // Subtle twine knot highlights at grid intersections
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  for (let x = 0; x <= s; x += step) {
+    for (let y = 0; y <= s; y += step) {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 2);
   tex.needsUpdate = true;
   return tex;
 }

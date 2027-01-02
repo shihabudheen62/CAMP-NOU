@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Calendar, Check, ChevronDown, Crown, Droplets, Menu, Moon, Pause, Play, Sun, Ticket } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Crown, Menu, SlidersHorizontal, Ticket } from 'lucide-react';
 import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
 import { TimeOfDayMode } from './arena/buildArena';
@@ -10,12 +10,21 @@ import {
   makeBookingKey,
   parseBookingKey,
 } from './arena/matches';
-import { DrawerTab, SectionDrawer } from './components/SectionDrawer';
+import { DrawerTab, SectionDrawer, UserProfile, getUserInitials } from './components/SectionDrawer';
 import { TicketModal } from './components/TicketModal';
 import { MatchPickerModal } from './components/MatchPickerModal';
 import { CampNouLockup } from './components/ClubLogos';
 
 const STORAGE_KEY = 'camp_nou_held_seats_v1';
+const PROFILE_STORAGE_KEY = 'camp_nou_user_profile_v1';
+
+const DEFAULT_USER_PROFILE: UserProfile = {
+  name: 'Culé Supporter',
+  email: '',
+  memberId: 'FCB-2026-1899',
+  favoriteStand: 'Tribuna (Main Stand)',
+  membershipTier: 'Culé Guest',
+};
 
 export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('overview');
@@ -148,6 +157,45 @@ export default function App() {
     }
   }, [bookedKeys]);
 
+  // Persisted supporter profile details (local for now, ready for future account sync)
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    try {
+      const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : DEFAULT_USER_PROFILE.name,
+            email: typeof parsed.email === 'string' ? parsed.email : DEFAULT_USER_PROFILE.email,
+            memberId:
+              typeof parsed.memberId === 'string' && parsed.memberId.trim()
+                ? parsed.memberId
+                : DEFAULT_USER_PROFILE.memberId,
+            favoriteStand:
+              typeof parsed.favoriteStand === 'string' && parsed.favoriteStand.trim()
+                ? parsed.favoriteStand
+                : DEFAULT_USER_PROFILE.favoriteStand,
+            membershipTier:
+              parsed.membershipTier === 'Culé Premium' || parsed.membershipTier === 'Socio Member'
+                ? parsed.membershipTier
+                : 'Culé Guest',
+          };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_USER_PROFILE;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(userProfile));
+    } catch {
+      // ignore storage errors
+    }
+  }, [userProfile]);
+
   const selectedMatch = useMemo(() => getMatchById(selectedMatchId), [selectedMatchId]);
 
   // Seat IDs held strictly for the currently selected match fixture (drives 3D chair colors)
@@ -192,6 +240,38 @@ export default function App() {
     setRoofOpen(true);
     ensureAnthemPlaying();
   }, [ensureAnthemPlaying]);
+
+  const handleToggleRoof = useCallback(() => {
+    setRoofOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        ensureAnthemPlaying();
+      } else {
+        setHoverAnchor(null);
+        setActiveSeatId(null);
+        setActiveSectionId(null);
+        setViewMode('overview');
+        setResetToken((n) => n + 1);
+      }
+      return next;
+    });
+  }, [ensureAnthemPlaying]);
+
+  const handleToggleSprinklers = useCallback(() => {
+    setSprinklersOn((prev) => {
+      const next = !prev;
+      if (next) setRoofOpen(true);
+      return next;
+    });
+  }, []);
+
+  const handleToggleMowers = useCallback(() => {
+    setMowersOn((prev) => {
+      const next = !prev;
+      if (next) setRoofOpen(true);
+      return next;
+    });
+  }, []);
 
   const handleSelectSection = useCallback((sectionId: string) => {
     setRoofOpen(true);
@@ -369,55 +449,8 @@ export default function App() {
             <CampNouLockup />
           </button>
 
-          {/* Right: Stadium Anthem Play/Pause + Day/Night switcher + Ticket Wallet / Match Selector */}
+          {/* Right: Match Selector + Unified Profile & Stadium Controls Side Drawer Trigger */}
           <div className="pointer-events-auto flex items-center justify-end gap-2">
-            {/* Barça Stadium Anthem Play / Pause Toggle */}
-            <button
-              type="button"
-              data-anthem-toggle="true"
-              onClick={handleToggleAnthem}
-              aria-label={isAnthemPlaying ? 'Pause Barça stadium anthem' : 'Play Barça stadium anthem'}
-              title={isAnthemPlaying ? 'Pause Cant del Barça' : 'Play Cant del Barça'}
-              className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium shadow-[0_8px_24px_rgba(0,0,0,0.36)] transition-all sm:h-10 sm:px-3.5 ${
-                isAnthemPlaying
-                  ? 'border-[#f2b705]/65 bg-[#12203b]/92 text-[#f8d24e] hover:border-[#f2b705] hover:bg-[#172a4d]'
-                  : 'border-white/20 bg-[#0b1528]/88 text-[#eef3fb] hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95'
-              }`}
-            >
-              {isAnthemPlaying ? (
-                <>
-                  <Pause className="h-3.5 w-3.5 fill-current text-[#f2b705]" />
-                  <span className="hidden sm:inline">Anthem</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current text-[#dce8f8]" />
-                  <span className="hidden sm:inline">Anthem</span>
-                </>
-              )}
-            </button>
-
-            {/* Day / Night Mode Switch */}
-            <button
-              type="button"
-              onClick={() => setTimeOfDay((m) => (m === 'night' ? 'day' : 'night'))}
-              aria-label={timeOfDay === 'night' ? 'Switch to morning daylight mode' : 'Switch to night match mode'}
-              title={timeOfDay === 'night' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1528]/88 px-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.36)] transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95 sm:h-10 sm:px-3.5"
-            >
-              {timeOfDay === 'day' ? (
-                <>
-                  <Sun className="h-4 w-4 text-[#f8c948]" />
-                  <span className="hidden sm:inline">Day</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4 text-[#9ec5ff]" />
-                  <span className="hidden sm:inline">Night</span>
-                </>
-              )}
-            </button>
-
             <button
               type="button"
               onClick={() => {
@@ -455,6 +488,24 @@ export default function App() {
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#f2b705]">
                 <ChevronDown className="h-3.5 w-3.5" />
               </span>
+            </button>
+
+            {/* Profile & Stadium Controls Side Drawer Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerTab('profile');
+                setDrawerOpen(true);
+              }}
+              aria-label="Open profile and stadium controls"
+              title="Profile & Stadium Controls"
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-[#0b1528]/88 pl-1.5 pr-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.38)] transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95 sm:h-11 sm:pl-1.5 sm:pr-3.5"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#f2b705]/70 bg-gradient-to-br from-[#1b2c59] to-[#7a1631] font-display text-xs font-bold tracking-wider text-[#f6cf59] sm:h-7 sm:w-7">
+                {getUserInitials(userProfile.name)}
+              </span>
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#c9d6e8]" />
+              <span className="hidden lg:inline">Controls</span>
             </button>
           </div>
         </div>
@@ -561,107 +612,7 @@ export default function App() {
             <Crown className="h-3.5 w-3.5" />
             <span>VIP Lounge</span>
           </button>
-
-          {/* Interactive Pre-Match Pitch Irrigation Sprinklers Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setRoofOpen(true);
-              setSprinklersOn((v) => !v);
-            }}
-            aria-pressed={sprinklersOn}
-            title={sprinklersOn ? 'Turn off pitch sprinklers' : 'Turn on pitch sprinklers'}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-all ${
-              sprinklersOn
-                ? 'border-sky-400/65 bg-sky-950/90 text-sky-200 hover:border-sky-300 hover:bg-sky-900/95'
-                : 'border-white/18 bg-[#0b1528]/88 text-[#a9bbd6] hover:border-sky-400/50 hover:text-sky-200'
-            }`}
-          >
-            <Droplets className={`h-3.5 w-3.5 ${sprinklersOn ? 'text-sky-300' : ''}`} />
-            <span>Sprinklers</span>
-          </button>
-
-          {/* Interactive Groundskeeping Turf Mowers Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setRoofOpen(true);
-              setMowersOn((v) => !v);
-            }}
-            aria-pressed={mowersOn}
-            title={mowersOn ? 'Park turf mowers' : 'Run turf mowers on pitch'}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-all ${
-              mowersOn
-                ? 'border-emerald-400/65 bg-emerald-950/90 text-emerald-200 hover:border-emerald-300 hover:bg-emerald-900/95'
-                : 'border-white/18 bg-[#0b1528]/88 text-[#a9bbd6] hover:border-emerald-400/50 hover:text-emerald-200'
-            }`}
-          >
-            <svg
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className={`h-3.5 w-3.5 ${mowersOn ? 'text-emerald-300' : ''}`}
-              aria-hidden="true"
-            >
-              <path d="M3 13h10.5l2.5 2H3v-2Z" />
-              <path d="M6 13V9.5h4.5L13 13" />
-              <path d="M6 9.5 4 5.5H2.5" />
-              <circle cx="5.5" cy="15.5" r="2" />
-              <circle cx="14.5" cy="15.5" r="2" />
-            </svg>
-            <span>Mowers</span>
-          </button>
         </div>
-
-        {/* Compact Mobile Pitch Prep Toggles (visible on mobile when roof is open) */}
-        {roofOpen && (
-          <div className="pointer-events-auto flex items-center gap-2 sm:hidden">
-            <button
-              type="button"
-              onClick={() => setSprinklersOn((v) => !v)}
-              aria-pressed={sprinklersOn}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-lg transition-all ${
-                sprinklersOn
-                  ? 'border-sky-400/65 bg-sky-950/92 text-sky-200'
-                  : 'border-white/18 bg-[#0b1528]/90 text-[#a9bbd6]'
-              }`}
-            >
-              <Droplets className="h-3.5 w-3.5" />
-              <span>Sprinklers</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMowersOn((v) => !v)}
-              aria-pressed={mowersOn}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-lg transition-all ${
-                mowersOn
-                  ? 'border-emerald-400/65 bg-emerald-950/92 text-emerald-200'
-                  : 'border-white/18 bg-[#0b1528]/90 text-[#a9bbd6]'
-              }`}
-            >
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <path d="M3 13h10.5l2.5 2H3v-2Z" />
-                <path d="M6 13V9.5h4.5L13 13" />
-                <path d="M6 9.5 4 5.5H2.5" />
-                <circle cx="5.5" cy="15.5" r="2" />
-                <circle cx="14.5" cy="15.5" r="2" />
-              </svg>
-              <span>Mowers</span>
-            </button>
-          </div>
-        )}
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/90 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.5)] sm:gap-5 sm:px-5 sm:py-3">
           {viewMode === 'seat' && activeSection && activeSeat ? (
@@ -771,7 +722,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Slide-out Featured My Ticket Wallet & Section Directory Drawer */}
+      {/* Slide-out Featured My Ticket Wallet, Section Directory & Profile Controls Drawer */}
       <SectionDrawer
         open={drawerOpen}
         initialTab={drawerTab}
@@ -784,6 +735,18 @@ export default function App() {
         onJumpToSeat={handleJumpToBookedSeat}
         onViewTicket={handleViewTicket}
         onReleaseTicket={handleReleaseByKey}
+        timeOfDay={timeOfDay}
+        onChangeTimeOfDay={setTimeOfDay}
+        isAnthemPlaying={isAnthemPlaying}
+        onToggleAnthem={handleToggleAnthem}
+        roofOpen={roofOpen}
+        onToggleRoof={handleToggleRoof}
+        sprinklersOn={sprinklersOn}
+        onToggleSprinklers={handleToggleSprinklers}
+        mowersOn={mowersOn}
+        onToggleMowers={handleToggleMowers}
+        userProfile={userProfile}
+        onUpdateUserProfile={setUserProfile}
       />
 
       {/* Upcoming Matches Fixture Picker Modal */}

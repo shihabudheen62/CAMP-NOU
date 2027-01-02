@@ -1,11 +1,41 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { Calendar, Check, Crown, Eye, MapPin, QrCode, Ticket, Trash2, X } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Crown,
+  Droplets,
+  Eye,
+  MapPin,
+  Moon,
+  Music,
+  Pause,
+  Pencil,
+  Play,
+  QrCode,
+  SlidersHorizontal,
+  Sun,
+  Ticket,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
 import { ARENA_SECTIONS, ArenaSection, TIER_CONFIGS, TierId, getSectionGateLabel } from '../arena/arenaData';
+import { TimeOfDayMode } from '../arena/buildArena';
 import { MatchFixture, getMatchById, getMatchTicketPrice, parseBookingKey } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
-export type DrawerTab = 'tickets' | 'sections';
+export type DrawerTab = 'tickets' | 'sections' | 'profile';
+
+export type MembershipTier = 'Culé Guest' | 'Culé Premium' | 'Socio Member';
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  memberId: string;
+  favoriteStand: string;
+  membershipTier: MembershipTier;
+}
 
 interface SectionDrawerProps {
   open: boolean;
@@ -19,6 +49,18 @@ interface SectionDrawerProps {
   onJumpToSeat: (matchId: string, sectionId: string, seatId: string) => void;
   onViewTicket: (matchId: string, sectionId: string, seatId: string) => void;
   onReleaseTicket: (bookingKey: string) => void;
+  timeOfDay: TimeOfDayMode;
+  onChangeTimeOfDay: (mode: TimeOfDayMode) => void;
+  isAnthemPlaying: boolean;
+  onToggleAnthem: () => void;
+  roofOpen: boolean;
+  onToggleRoof: () => void;
+  sprinklersOn: boolean;
+  onToggleSprinklers: () => void;
+  mowersOn: boolean;
+  onToggleMowers: () => void;
+  userProfile: UserProfile;
+  onUpdateUserProfile: (next: UserProfile) => void;
 }
 
 interface HeldTicketItem {
@@ -224,6 +266,66 @@ const MiniTicketCard: React.FC<{
   );
 };
 
+const FAVORITE_STAND_OPTIONS = [
+  'Tribuna (Main Stand)',
+  'Lateral (East Stand)',
+  'Gol Nord (North Goal)',
+  'Gol Sud (South Goal)',
+  'VIP Presidential Box',
+];
+
+const MEMBERSHIP_TIER_OPTIONS: MembershipTier[] = [
+  'Culé Guest',
+  'Culé Premium',
+  'Socio Member',
+];
+
+const MowerGlyph: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M3 13h10.5l2.5 2H3v-2Z" />
+    <path d="M6 13V9.5h4.5L13 13" />
+    <path d="M6 9.5 4 5.5H2.5" />
+    <circle cx="5.5" cy="15.5" r="2" />
+    <circle cx="14.5" cy="15.5" r="2" />
+  </svg>
+);
+
+const CanopyGlyph: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <ellipse cx="10" cy="10" rx="7.5" ry="4.5" />
+    <ellipse cx="10" cy="10" rx="3.2" ry="1.8" />
+    <path d="M2.5 10v2.5c0 2.4 3.4 4.2 7.5 4.2s7.5-1.8 7.5-4.2V10" />
+  </svg>
+);
+
+export function getUserInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'FC';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export const SectionDrawer: React.FC<SectionDrawerProps> = ({
   open,
   initialTab,
@@ -236,15 +338,43 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
   onJumpToSeat,
   onViewTicket,
   onReleaseTicket,
+  timeOfDay,
+  onChangeTimeOfDay,
+  isAnthemPlaying,
+  onToggleAnthem,
+  roofOpen,
+  onToggleRoof,
+  sprinklersOn,
+  onToggleSprinklers,
+  mowersOn,
+  onToggleMowers,
+  userProfile,
+  onUpdateUserProfile,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [tierFilter, setTierFilter] = useState<'all' | TierId>('all');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [draftProfile, setDraftProfile] = useState<UserProfile>(userProfile);
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setIsEditingProfile(false);
+      setDraftProfile(userProfile);
     }
-  }, [open, initialTab]);
+  }, [open, initialTab, userProfile]);
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = draftProfile.name.trim() || 'Culé Supporter';
+    const cleanedEmail = draftProfile.email.trim();
+    onUpdateUserProfile({
+      ...draftProfile,
+      name: cleanedName,
+      email: cleanedEmail,
+    });
+    setIsEditingProfile(false);
+  };
 
   const heldDetails = useMemo<HeldTicketItem[]>(() => {
     const items: HeldTicketItem[] = [];
@@ -315,7 +445,11 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 </span>
               </div>
               <h2 className="font-display text-2xl font-bold leading-none tracking-wide text-[#f4f6fa]">
-                {activeTab === 'tickets' ? 'MY TICKET WALLET' : 'STADIUM SECTIONS'}
+                {activeTab === 'tickets'
+                  ? 'MY TICKET WALLET'
+                  : activeTab === 'sections'
+                  ? 'STADIUM SECTIONS'
+                  : 'PROFILE & CONTROLS'}
               </h2>
             </div>
           </div>
@@ -329,20 +463,20 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
           </button>
         </div>
 
-        {/* Prominent Segmented Tabs giving MY TICKETS top-level spotlight */}
+        {/* 3-Tab Segmented Navigation: Tickets · Sections · Profile & Controls */}
         <div className="border-b border-white/12 px-4 py-3">
-          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-white/14 bg-white/[0.06] p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-full border border-white/14 bg-white/[0.06] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('tickets')}
-              className={`flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
+              className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
                 activeTab === 'tickets'
                   ? 'bg-[#f2b705] text-[#09111f] shadow-md'
                   : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Ticket className="h-3.5 w-3.5" />
-              <span>My Tickets</span>
+              <Ticket className="h-3.5 w-3.5 shrink-0" />
+              <span>Tickets</span>
               {heldDetails.length > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
@@ -358,13 +492,13 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('sections')}
-              className={`flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
+              className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
                 activeTab === 'sections'
                   ? 'bg-[#f2b705] text-[#09111f] shadow-md'
                   : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
               }`}
             >
-              <span>All Sections</span>
+              <span>Sections</span>
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                   activeTab === 'sections'
@@ -374,6 +508,18 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
               >
                 {ARENA_SECTIONS.length}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
+                activeTab === 'profile'
+                  ? 'bg-[#f2b705] text-[#09111f] shadow-md'
+                  : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              <span>Controls</span>
             </button>
           </div>
         </div>
@@ -477,7 +623,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
               </div>
             )}
           </div>
-        ) : (
+        ) : activeTab === 'sections' ? (
           /* TAB 2: ALL STADIUM SECTIONS DIRECTORY */
           <>
             <div className="flex flex-wrap items-center gap-1.5 border-b border-white/12 px-4 py-3">
@@ -562,10 +708,415 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
               })}
             </div>
           </>
+        ) : (
+          /* TAB 3: USER PROFILE & STADIUM CONTROLS */
+          <div className="arena-scroll flex-1 overflow-y-auto px-4 py-4">
+            {/* Supporter Profile Card (Ready for future account sync) */}
+            <section aria-label="Supporter profile">
+              <div className="overflow-hidden rounded-2xl border border-white/16 bg-[#0e1a30]/90">
+                <div
+                  className="flex items-center justify-between gap-3 px-4 py-3.5"
+                  style={{
+                    background:
+                      'linear-gradient(104deg, #172448 0%, #2b1838 48%, #6d142c 100%)',
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#f2b705]/80 bg-[#0b1528] font-display text-lg font-bold tracking-wider text-[#f2b705] shadow-md">
+                      {getUserInitials(userProfile.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-white">
+                        {userProfile.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-white/80">
+                        <span className="font-semibold text-[#f6cf59]">
+                          {userProfile.membershipTier}
+                        </span>
+                        <span className="text-white/35">·</span>
+                        <span className="tabular-nums">{userProfile.memberId}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftProfile(userProfile);
+                      setIsEditingProfile((v) => !v);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/25 bg-[#09111f]/55 px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:border-[#f2b705]/70 hover:text-[#f2b705]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>{isEditingProfile ? 'Cancel' : 'Edit'}</span>
+                  </button>
+                </div>
+
+                {isEditingProfile ? (
+                  <form onSubmit={handleSaveProfile} className="space-y-3 px-4 py-3.5">
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                        Supporter Name
+                      </label>
+                      <input
+                        type="text"
+                        value={draftProfile.name}
+                        onChange={(e) =>
+                          setDraftProfile((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        maxLength={40}
+                        placeholder="Your name"
+                        className="w-full rounded-xl border border-white/16 bg-[#091120] px-3 py-2 text-xs text-white placeholder-[#6f83a3] focus:border-[#f2b705]/70 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                        Email (for future tickets &amp; sync)
+                      </label>
+                      <input
+                        type="email"
+                        value={draftProfile.email}
+                        onChange={(e) =>
+                          setDraftProfile((prev) => ({ ...prev, email: e.target.value }))
+                        }
+                        maxLength={60}
+                        placeholder="cule@fcbarcelona.cat"
+                        className="w-full rounded-xl border border-white/16 bg-[#091120] px-3 py-2 text-xs text-white placeholder-[#6f83a3] focus:border-[#f2b705]/70 focus:outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                          Membership
+                        </label>
+                        <select
+                          value={draftProfile.membershipTier}
+                          onChange={(e) =>
+                            setDraftProfile((prev) => ({
+                              ...prev,
+                              membershipTier: e.target.value as MembershipTier,
+                            }))
+                          }
+                          className="w-full rounded-xl border border-white/16 bg-[#091120] px-2.5 py-2 text-xs text-white focus:border-[#f2b705]/70 focus:outline-none"
+                        >
+                          {MEMBERSHIP_TIER_OPTIONS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {tier}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                          Preferred Stand
+                        </label>
+                        <select
+                          value={draftProfile.favoriteStand}
+                          onChange={(e) =>
+                            setDraftProfile((prev) => ({
+                              ...prev,
+                              favoriteStand: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-xl border border-white/16 bg-[#091120] px-2.5 py-2 text-xs text-white focus:border-[#f2b705]/70 focus:outline-none"
+                        >
+                          {FAVORITE_STAND_OPTIONS.map((stand) => (
+                            <option key={stand} value={stand}>
+                              {stand}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingProfile(false)}
+                        className="rounded-full border border-white/16 bg-white/6 px-3.5 py-1.5 text-xs font-medium text-[#c9d6e8] hover:bg-white/12 hover:text-white"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#f2b705] px-4 py-1.5 text-xs font-bold text-[#09111f] transition-colors hover:bg-[#ffca2c]"
+                      >
+                        <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                        Save Details
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="divide-y divide-white/10 px-4 py-1">
+                    <div className="flex items-center justify-between py-2.5 text-xs">
+                      <span className="flex items-center gap-2 text-[#8ea3c2]">
+                        <User className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                        Account Email
+                      </span>
+                      <span className="max-w-[200px] truncate font-medium text-[#e6eefb]">
+                        {userProfile.email || 'Not linked yet'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between py-2.5 text-xs">
+                      <span className="flex items-center gap-2 text-[#8ea3c2]">
+                        <MapPin className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                        Preferred Stand
+                      </span>
+                      <span className="max-w-[200px] truncate font-medium text-[#e6eefb]">
+                        {userProfile.favoriteStand}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between py-2.5 text-xs">
+                      <span className="flex items-center gap-2 text-[#8ea3c2]">
+                        <Ticket className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                        Saved Passes
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('tickets')}
+                        className="font-semibold tabular-nums text-[#f2b705] hover:underline"
+                      >
+                        {heldDetails.length}{' '}
+                        {heldDetails.length === 1 ? 'ticket' : 'tickets'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Atmosphere & Audio Controls */}
+            <section className="mt-5 border-t border-white/12 pt-4" aria-label="Atmosphere and audio">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8ea3c2]">
+                  Atmosphere &amp; Audio
+                </h3>
+              </div>
+
+              <div className="space-y-2.5">
+                {/* Day / Night Mode Segmented Switch */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/14 bg-[#0d1930] text-[#f2b705]">
+                      {timeOfDay === 'day' ? (
+                        <Sun className="h-4 w-4 text-[#f8c948]" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-[#9ec5ff]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Match Lighting</div>
+                      <div className="text-[11px] text-[#8ea3c2]">
+                        {timeOfDay === 'night' ? 'Floodlit night match' : 'Clear Barcelona daylight'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 rounded-full border border-white/14 bg-[#081020] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onChangeTimeOfDay('night')}
+                      aria-pressed={timeOfDay === 'night'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        timeOfDay === 'night'
+                          ? 'bg-[#1f3b6b] text-white shadow-sm'
+                          : 'text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <Moon className="h-3 w-3" />
+                      Night
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeTimeOfDay('day')}
+                      aria-pressed={timeOfDay === 'day'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        timeOfDay === 'day'
+                          ? 'bg-[#f2b705] text-[#09111f] shadow-sm'
+                          : 'text-[#8ea3c2] hover:text-white'
+                      }`}
+                    >
+                      <Sun className="h-3 w-3" />
+                      Day
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cant del Barça Stadium Anthem */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        isAnthemPlaying
+                          ? 'border-[#f2b705]/55 bg-[#f2b705]/16 text-[#f2b705]'
+                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                      }`}
+                    >
+                      <Music className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Cant del Barça</div>
+                      <div className="text-[11px] text-[#8ea3c2]">
+                        {isAnthemPlaying ? 'Stadium anthem playing' : 'Anthem paused'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-anthem-toggle="true"
+                    onClick={onToggleAnthem}
+                    aria-pressed={isAnthemPlaying}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                      isAnthemPlaying
+                        ? 'border-[#f2b705]/65 bg-[#f2b705] text-[#09111f] shadow-sm hover:bg-[#ffca2c]'
+                        : 'border-white/18 bg-white/8 text-[#e2ebf7] hover:border-[#f2b705]/55 hover:text-[#f2b705]'
+                    }`}
+                  >
+                    {isAnthemPlaying ? (
+                      <>
+                        <Pause className="h-3.5 w-3.5 fill-current" />
+                        <span>Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <span>Play</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Retractable Canopy Roof */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        roofOpen
+                          ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                      }`}
+                    >
+                      <CanopyGlyph className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Arena Canopy Roof</div>
+                      <div className="text-[11px] text-[#8ea3c2]">
+                        {roofOpen ? 'Roof open · bowl visible' : 'Roof closed · exterior view'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={roofOpen}
+                    onClick={onToggleRoof}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      roofOpen ? 'bg-[#f2b705]' : 'bg-white/18'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                        roofOpen ? 'translate-x-5.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Pitch Groundskeeping Controls */}
+            <section className="mt-5 border-t border-white/12 pt-4" aria-label="Pitch groundskeeping">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8ea3c2]">
+                  Pitch Groundskeeping
+                </h3>
+              </div>
+
+              <div className="space-y-2.5">
+                {/* Pitch Sprinklers Toggle */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        sprinklersOn
+                          ? 'border-sky-400/55 bg-sky-500/18 text-sky-300'
+                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                      }`}
+                    >
+                      <Droplets className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Pitch Sprinklers</div>
+                      <div className="text-[11px] text-[#8ea3c2]">
+                        {sprinklersOn ? 'Pop-up irrigation active' : 'Irrigation off'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sprinklersOn}
+                    onClick={onToggleSprinklers}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      sprinklersOn ? 'bg-sky-500' : 'bg-white/18'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                        sprinklersOn ? 'translate-x-5.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Turf Mowers Toggle */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        mowersOn
+                          ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300'
+                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                      }`}
+                    >
+                      <MowerGlyph className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Turf Mowers</div>
+                      <div className="text-[11px] text-[#8ea3c2]">
+                        {mowersOn ? 'Cutting stripes on pitch' : 'Parked at touchline'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={mowersOn}
+                    onClick={onToggleMowers}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      mowersOn ? 'bg-emerald-500' : 'bg-white/18'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                        mowersOn ? 'translate-x-5.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
         )}
 
         <div className="border-t border-white/12 px-5 py-3 text-[11px] text-[#9bb0cc]">
-          Tap any pass QR to open live hand-held ticket view.
+          {activeTab === 'tickets'
+            ? 'Tap any pass QR to open live hand-held ticket view.'
+            : activeTab === 'sections'
+            ? 'Select any section to fly inside Spotify Camp Nou.'
+            : 'Stadium settings apply live · Supporter profile ready for future account sync.'}
         </div>
       </aside>
     </div>

@@ -302,6 +302,11 @@ function buildSectionDefinitions(): RawSectionDef[] {
   ];
 
   for (const z of zoneTemplates) {
+    // Realistic tier demand curve: 1st Tier pitchside fills fastest (Red/Yellow), 2nd Tier balanced, 3rd Tier most open (Green)
+    const lowerRate = Math.max(0.14, Math.min(0.68, z.openRate * 0.72));
+    const clubRate = z.clubId === '205' ? 0.66 : Math.max(0.18, Math.min(0.68, z.openRate * 0.9));
+    const upperRate = Math.max(0.32, Math.min(0.76, z.openRate * 1.28));
+
     defs.push({
       id: z.lowerId,
       tier: 'lower',
@@ -312,7 +317,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Pitchside touchline energy, low-angle immersion',
       price: z.priceL,
       seatsPerRow: z.seatsL,
-      openRate: z.openRate,
+      openRate: lowerRate,
     });
 
     defs.push({
@@ -325,7 +330,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Padded seats, panoramic VIP lounge access',
       price: z.priceC,
       seatsPerRow: z.seatsC,
-      openRate: z.openRate,
+      openRate: clubRate,
     });
 
     defs.push({
@@ -338,7 +343,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Full tactical pitch overview, high elevation',
       price: z.priceU,
       seatsPerRow: z.seatsU,
-      openRate: z.openRate,
+      openRate: upperRate,
     });
   }
 
@@ -367,7 +372,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Centerline directly beneath CAMP NOU, VIP hospitality bar & lounge',
       price: 1150,
       seatsPerRow: 10,
-      openRate: 0.68,
+      openRate: 0.66,
     },
     {
       id: 'V3',
@@ -379,7 +384,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Midfield executive leather seats with backlit VIP bar counter',
       price: 1150,
       seatsPerRow: 10,
-      openRate: 0.62,
+      openRate: 0.36,
     },
     {
       id: 'V4',
@@ -391,7 +396,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Elevated glass-balcony armchairs with full VIP lounge service',
       price: 780,
       seatsPerRow: 10,
-      openRate: 0.66,
+      openRate: 0.62,
     },
     {
       id: 'V5',
@@ -403,7 +408,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Main stand director balcony directly above team dugouts',
       price: 1250,
       seatsPerRow: 12,
-      openRate: 0.58,
+      openRate: 0.18,
     },
     {
       id: 'V6',
@@ -415,7 +420,7 @@ function buildSectionDefinitions(): RawSectionDef[] {
       description: 'Executive armchairs, private VIP reception counter & champagne bar',
       price: 1250,
       seatsPerRow: 12,
-      openRate: 0.60,
+      openRate: 0.38,
     },
   ];
 
@@ -435,12 +440,18 @@ export const ARENA_SECTIONS: ArenaSection[] = buildSectionDefinitions().map((def
       const clusterWave = Math.sin(r * 0.85 + s * 0.5) * 0.22;
       let isAvailable = rand() + clusterWave < def.openRate;
 
-      // Guarantee hero seats in 205 (Row 5, Seat 13 and neighboring block) & prime VIP Presidential center seats
+      // Guarantee hero seats in 205 (Row 5, Seat 13 and neighboring block) & prime VIP center seats
       if (def.id === '205' && r >= 3 && r <= 7 && s >= 10 && s <= 16) {
         isAvailable = true;
       }
-      if (def.tier === 'vip' && s >= 4 && s <= 7) {
-        isAvailable = true;
+      if (def.tier === 'vip') {
+        if (def.id === 'V5') {
+          if (r === 1 && s >= 5 && s <= 6) isAvailable = true;
+        } else if (def.id === 'V3' || def.id === 'V6') {
+          if (r === 1 && s >= 5 && s <= 7) isAvailable = true;
+        } else if (s >= 4 && s <= 7) {
+          isAvailable = true;
+        }
       }
 
       if (isAvailable) availableCount++;
@@ -474,6 +485,98 @@ export const ARENA_SECTIONS: ArenaSection[] = buildSectionDefinitions().map((def
 export function getSectionById(id: string | null): ArenaSection | undefined {
   if (!id) return undefined;
   return ARENA_SECTIONS.find((s) => s.id === id);
+}
+
+export type SectionAvailabilityLevel = 'high' | 'medium' | 'low';
+
+export interface SectionAvailabilityInfo {
+  remainingCount: number;
+  totalCount: number;
+  ratio: number;
+  level: SectionAvailabilityLevel;
+  label: string;
+  fillHex: number;
+  borderHex: number;
+  dotClass: string;
+  textClass: string;
+  calloutBorderClass: string;
+  badgeClass: string;
+}
+
+/**
+ * Computes theater/cinema-style availability status for a stadium block:
+ * - Green (high): >= 46% tickets remaining
+ * - Yellow (medium): 26% - 45% tickets remaining
+ * - Red (low): < 26% tickets remaining
+ */
+export function getSectionAvailability(
+  section: ArenaSection,
+  heldSeatIds?: Set<string>
+): SectionAvailabilityInfo {
+  const totalCount = Math.max(1, section.seats.length);
+  let remainingCount = section.availableCount;
+
+  if (heldSeatIds && heldSeatIds.size > 0) {
+    let heldOpenInSec = 0;
+    const prefix = `${section.id}-`;
+    for (const seatId of heldSeatIds) {
+      if (seatId.startsWith(prefix)) {
+        const rec = section.seats.find((s) => s.id === seatId);
+        if (rec && rec.status === 'available') {
+          heldOpenInSec++;
+        }
+      }
+    }
+    remainingCount = Math.max(0, remainingCount - heldOpenInSec);
+  }
+
+  const ratio = remainingCount / totalCount;
+
+  if (ratio >= 0.46) {
+    return {
+      remainingCount,
+      totalCount,
+      ratio,
+      level: 'high',
+      label: 'Available',
+      fillHex: 0x19d68c,
+      borderHex: 0x8cffcf,
+      dotClass: 'bg-[#19d68c]',
+      textClass: 'text-[#3ef0a8]',
+      calloutBorderClass: 'border-[#19d68c]/60',
+      badgeClass: 'border-[#19d68c]/45 bg-[#19d68c]/16 text-[#5df5b8]',
+    };
+  }
+
+  if (ratio >= 0.26) {
+    return {
+      remainingCount,
+      totalCount,
+      ratio,
+      level: 'medium',
+      label: 'Filling fast',
+      fillHex: 0xf2b705,
+      borderHex: 0xfff1a8,
+      dotClass: 'bg-[#f2b705]',
+      textClass: 'text-[#f6c940]',
+      calloutBorderClass: 'border-[#f2b705]/60',
+      badgeClass: 'border-[#f2b705]/45 bg-[#f2b705]/16 text-[#fad155]',
+    };
+  }
+
+  return {
+    remainingCount,
+    totalCount,
+    ratio,
+    level: 'low',
+    label: remainingCount === 0 ? 'Sold out' : 'Few seats left',
+    fillHex: 0xef4444,
+    borderHex: 0xffa8a8,
+    dotClass: 'bg-[#ef4444]',
+    textClass: 'text-[#ff7878]',
+    calloutBorderClass: 'border-[#ef4444]/65',
+    badgeClass: 'border-[#ef4444]/50 bg-[#ef4444]/18 text-[#ff8a8a]',
+  };
 }
 
 /**

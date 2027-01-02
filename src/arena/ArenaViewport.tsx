@@ -190,6 +190,9 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         }
       })();
 
+      // Enable genuine iOS Liquid Glass optical backdrop refraction on hardware GPUs; keep software WebGL fast
+      document.documentElement.dataset.gpuGlass = isSoftwareGl ? 'off' : 'on';
+
       let renderer: THREE.WebGLRenderer;
       try {
         renderer = new THREE.WebGLRenderer({
@@ -621,7 +624,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         }
       }
 
-      arena.updateSectionVisuals(hoveredSectionId, activeSectionIdRef.current, mode === 'overview');
+      arena.updateSectionVisuals(
+        hoveredSectionId,
+        activeSectionIdRef.current,
+        mode === 'overview',
+        heldSeatIdsRef.current
+      );
     };
 
     const rebuildSeats = () => {
@@ -646,7 +654,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         );
         interactiveHitMeshes = [];
       }
-      arena.updateSectionVisuals(hoveredSectionId, secId, mode === 'overview');
+      arena.updateSectionVisuals(hoveredSectionId, secId, mode === 'overview', heldSeatIdsRef.current);
     };
 
     transitionTriggerRef.current = applyModeTransition;
@@ -660,6 +668,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
           heldSeatIdsRef.current,
           hoveredSeatId,
           selectedSeatIdsRef.current
+        );
+        arena.updateSectionVisuals(
+          hoveredSectionId,
+          activeSectionIdRef.current,
+          mode === 'overview',
+          heldSeatIdsRef.current
         );
       }
     };
@@ -741,7 +755,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
     bgColor.copy(arena.skyHorizonColor);
     fog.color.copy(arena.skyHorizonColor);
     rebuildSeats();
-    arena.updateSectionVisuals(null, null, viewModeRef.current === 'overview');
+    arena.updateSectionVisuals(null, null, viewModeRef.current === 'overview', heldSeatIdsRef.current);
 
     const projectWorldToScreen = (worldVec: THREE.Vector3) => {
       _v3Proj.copy(worldVec).project(camera);
@@ -777,7 +791,7 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
         if (!roofOpenRef.current) {
           if (hoveredSectionId) {
             hoveredSectionId = null;
-            arena.updateSectionVisuals(null, activeSectionIdRef.current, true);
+            arena.updateSectionVisuals(null, activeSectionIdRef.current, true, heldSeatIdsRef.current);
           }
           onHoverChangeRef.current(null);
           raycaster.layers.set(3);
@@ -793,7 +807,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
 
         if (hitId !== hoveredSectionId) {
           hoveredSectionId = hitId;
-          arena.updateSectionVisuals(hoveredSectionId, activeSectionIdRef.current, true);
+          arena.updateSectionVisuals(
+            hoveredSectionId,
+            activeSectionIdRef.current,
+            true,
+            heldSeatIdsRef.current
+          );
         }
 
         if (hitId) {
@@ -1039,7 +1058,12 @@ export const ArenaViewport: React.FC<ArenaViewportProps> = ({
       isPinching = false;
       hoveredSectionId = null;
       hoveredSeatId = null;
-      arena.updateSectionVisuals(null, activeSectionIdRef.current, viewModeRef.current === 'overview');
+      arena.updateSectionVisuals(
+        null,
+        activeSectionIdRef.current,
+        viewModeRef.current === 'overview',
+        heldSeatIdsRef.current
+      );
       arena.updateActiveSeatColors(
         heldSeatIdsRef.current,
         null,

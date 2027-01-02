@@ -18,18 +18,28 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Snowflake,
+  Sparkles,
   Sun,
   Ticket,
   Trash2,
   User,
   X,
 } from 'lucide-react';
-import { ARENA_SECTIONS, ArenaSection, TIER_CONFIGS, TierId, getSectionGateLabel } from '../arena/arenaData';
+import {
+  ARENA_SECTIONS,
+  ArenaSection,
+  TIER_CONFIGS,
+  TierId,
+  getSectionAvailability,
+  getSectionGateLabel,
+} from '../arena/arenaData';
 import { TimeOfDayMode, WeatherMode } from '../arena/buildArena';
 import { MatchFixture, getMatchById, getMatchTicketPrice, parseBookingKey } from '../arena/matches';
 import { BarcaCrest, SpotifyBadge } from './ClubLogos';
 
 export type DrawerTab = 'tickets' | 'sections' | 'profile';
+
+export type GlassTheme = 'liquid' | 'classic';
 
 export type MembershipTier = 'Culé Guest' | 'Culé Premium' | 'Socio Member';
 
@@ -55,6 +65,8 @@ interface SectionDrawerProps {
   onReleaseTicket: (bookingKey: string) => void;
   timeOfDay: TimeOfDayMode;
   onChangeTimeOfDay: (mode: TimeOfDayMode) => void;
+  glassTheme: GlassTheme;
+  onChangeGlassTheme: (theme: GlassTheme) => void;
   weatherMode: WeatherMode;
   onChangeWeatherMode: (mode: WeatherMode) => void;
   autoWeatherCycle: boolean;
@@ -129,13 +141,13 @@ const MiniTicketCard: React.FC<{
   }, [item]);
 
   return (
-    <div className="overflow-hidden rounded-[22px] border border-white/18 bg-[#0e1a30]/92 shadow-[0_14px_38px_rgba(0,0,0,0.45)] transition-transform hover:border-[#f2b705]/45">
-      {/* Blaugrana Pass Card Header */}
+    <div className="ios-glass-tile overflow-hidden rounded-[24px] transition-all hover:border-[#ffd859]/55">
+      {/* Translucent Blaugrana Pass Card Header */}
       <div
-        className="flex items-center justify-between px-4 py-2.5"
+        className="flex items-center justify-between border-b border-white/14 px-4 py-2.5"
         style={{
           background:
-            'linear-gradient(98deg, #172347 0%, #2b1836 42%, #681329 82%, #851631 100%)',
+            'linear-gradient(100deg, rgba(28,48,102,0.58) 0%, rgba(56,24,68,0.50) 48%, rgba(132,24,52,0.48) 100%)',
         }}
       >
         <div className="flex items-center gap-2">
@@ -152,7 +164,7 @@ const MiniTicketCard: React.FC<{
             </div>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/18 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.06em] text-emerald-300">
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.06em] text-emerald-200">
           <Check className="h-2.5 w-2.5 stroke-[3]" />
           VALID
         </span>
@@ -230,14 +242,14 @@ const MiniTicketCard: React.FC<{
 
       {/* Perforated Boarding-Pass Divider with Side Notches */}
       <div className="relative flex items-center px-3">
-        <span className="absolute -left-2 h-4 w-4 rounded-full bg-[#091120] shadow-inner" />
-        <div className="w-full border-t border-dashed border-white/18" />
-        <span className="absolute -right-2 h-4 w-4 rounded-full bg-[#091120] shadow-inner" />
+        <span className="absolute -left-2 h-4 w-4 rounded-full bg-black/45 shadow-inner" />
+        <div className="w-full border-t border-dashed border-white/22" />
+        <span className="absolute -right-2 h-4 w-4 rounded-full bg-black/45 shadow-inner" />
       </div>
 
       {/* Card Action Footer */}
       <div className="flex items-center justify-between gap-2 px-4 py-3">
-        <div className="font-display text-xl font-extrabold tabular-nums text-[#f2b705]">
+        <div className="font-display text-xl font-extrabold tabular-nums text-[#ffe066]">
           ${item.price}
         </div>
 
@@ -249,7 +261,7 @@ const MiniTicketCard: React.FC<{
               onClose();
             }}
             title="Go to seat"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#c9d6e8] transition-colors hover:bg-white/18 hover:text-white"
+            className="ios-glass-pill flex h-8 w-8 items-center justify-center rounded-full text-white/85 hover:text-white"
           >
             <MapPin className="h-3.5 w-3.5" />
           </button>
@@ -257,7 +269,7 @@ const MiniTicketCard: React.FC<{
             type="button"
             onClick={() => onReleaseTicket(item.bookingKey)}
             title="Release seat"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#c9d6e8] transition-colors hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-rose-200"
+            className="ios-glass-pill flex h-8 w-8 items-center justify-center rounded-full text-white/85 hover:border-rose-400/60 hover:text-rose-200"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -267,7 +279,7 @@ const MiniTicketCard: React.FC<{
               onViewTicket(item.match.id, item.sectionId, item.seatId);
               onClose();
             }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#f2b705] px-4 py-1.5 font-display text-sm font-bold tracking-[0.06em] text-[#09111f] shadow-md transition-colors hover:bg-[#ffca2c]"
+            className="ios-glass-cta-gold inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-display text-sm font-bold tracking-[0.06em]"
           >
             <Eye className="h-3.5 w-3.5" />
             VIEW TICKET
@@ -352,6 +364,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
   onReleaseTicket,
   timeOfDay,
   onChangeTimeOfDay,
+  glassTheme,
+  onChangeGlassTheme,
   weatherMode,
   onChangeWeatherMode,
   autoWeatherCycle,
@@ -423,6 +437,17 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
     return items;
   }, [bookedKeys]);
 
+  const currentMatchHeldSeatIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const key of bookedKeys) {
+      const parsed = parseBookingKey(key);
+      if (parsed.matchId === selectedMatch.id) {
+        ids.add(parsed.seatId);
+      }
+    }
+    return ids;
+  }, [bookedKeys, selectedMatch.id]);
+
   const filteredSections: ArenaSection[] = useMemo(() => {
     const list =
       tierFilter === 'all'
@@ -448,23 +473,23 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         type="button"
         aria-label="Close drawer"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050911]/70 transition-opacity"
+        className="ios-glass-scrim absolute inset-0 bg-black/45 transition-opacity"
       />
 
-      {/* Floating Rounded Wallet & Directory Panel */}
-      <aside className="relative z-10 flex h-full w-full max-w-[430px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0a1324]/96 text-[#f4f6fa] shadow-[0_28px_80px_rgba(0,0,0,0.72)]">
+      {/* Floating iOS 26 Liquid Glass Side Sheet */}
+      <aside className="ios-glass-sheet relative z-10 flex h-full w-full max-w-[430px] flex-col overflow-hidden rounded-[32px] text-white">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/12 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-white/14 px-5 py-4">
           <div className="flex items-center gap-3">
             <BarcaCrest className="h-9 w-9 shrink-0" />
             <div>
               <div className="flex items-center gap-1.5">
                 <SpotifyBadge className="h-3.5 w-3.5" color="#f2c41a" waveColor="#0b1528" />
-                <span className="text-[10px] font-semibold tracking-[0.14em] text-[#f2b705]">
+                <span className="text-[10px] font-semibold tracking-[0.14em] text-[#ffe066]">
                   SPOTIFY CAMP NOU
                 </span>
               </div>
-              <h2 className="font-display text-2xl font-bold leading-none tracking-wide text-[#f4f6fa]">
+              <h2 className="font-display text-2xl font-bold leading-none tracking-wide text-white">
                 {activeTab === 'tickets'
                   ? 'MY TICKET WALLET'
                   : activeTab === 'sections'
@@ -477,22 +502,22 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#c9d6e8] transition-colors hover:bg-white/18 hover:text-white"
+            className="ios-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* 3-Tab Segmented Navigation: Tickets · Sections · Profile & Controls */}
-        <div className="border-b border-white/12 px-4 py-3">
-          <div className="grid grid-cols-3 gap-1 rounded-full border border-white/14 bg-white/[0.06] p-1">
+        {/* 3-Tab iOS Segmented Control: Tickets · Sections · Profile & Controls */}
+        <div className="border-b border-white/14 px-4 py-3">
+          <div className="ios-glass-track grid grid-cols-3 gap-1 rounded-full p-1">
             <button
               type="button"
               onClick={() => setActiveTab('tickets')}
               className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
                 activeTab === 'tickets'
-                  ? 'bg-[#f2b705] text-[#09111f] shadow-md'
-                  : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+                  ? 'ios-glass-cta-gold'
+                  : 'text-white/80 hover:bg-white/12 hover:text-white'
               }`}
             >
               <Ticket className="h-3.5 w-3.5 shrink-0" />
@@ -502,7 +527,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                     activeTab === 'tickets'
                       ? 'bg-[#09111f]/18 text-[#09111f]'
-                      : 'bg-[#f2b705]/25 text-[#f2b705]'
+                      : 'bg-[#f2b705]/28 text-[#ffe066]'
                   }`}
                 >
                   {heldDetails.length}
@@ -514,8 +539,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
               onClick={() => setActiveTab('sections')}
               className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
                 activeTab === 'sections'
-                  ? 'bg-[#f2b705] text-[#09111f] shadow-md'
-                  : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+                  ? 'ios-glass-cta-gold'
+                  : 'text-white/80 hover:bg-white/12 hover:text-white'
               }`}
             >
               <span>Sections</span>
@@ -523,7 +548,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                   activeTab === 'sections'
                     ? 'bg-[#09111f]/18 text-[#09111f]'
-                    : 'bg-white/12 text-[#c9d6e8]'
+                    : 'bg-white/14 text-white/85'
                 }`}
               >
                 {ARENA_SECTIONS.length}
@@ -534,8 +559,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
               onClick={() => setActiveTab('profile')}
               className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-xs font-semibold tracking-wide transition-all ${
                 activeTab === 'profile'
-                  ? 'bg-[#f2b705] text-[#09111f] shadow-md'
-                  : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+                  ? 'ios-glass-cta-gold'
+                  : 'text-white/80 hover:bg-white/12 hover:text-white'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
@@ -551,18 +576,18 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             onClose();
             onOpenMatchPicker();
           }}
-          className="flex items-center justify-between border-b border-white/12 bg-white/[0.04] px-4 py-2.5 text-left transition-colors hover:bg-white/[0.08]"
+          className="flex items-center justify-between border-b border-white/14 bg-white/[0.06] px-4 py-2.5 text-left transition-colors hover:bg-white/[0.12]"
         >
           <div className="min-w-0">
-            <div className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#f2b705]">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#ffe066]">
               {selectedMatch.competition} · {selectedMatch.shortDate} · {selectedMatch.time}
             </div>
             <div className="truncate text-xs font-semibold text-white">
               FC Barcelona v {selectedMatch.opponent}
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/18 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-[#dce6f5]">
-            <Calendar className="h-3 w-3 text-[#f2b705]" />
+          <span className="ios-glass-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold text-white">
+            <Calendar className="h-3 w-3 text-[#ffe066]" />
             Change
           </span>
         </button>
@@ -571,9 +596,9 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         {activeTab === 'tickets' ? (
           <div className="arena-scroll flex-1 overflow-y-auto px-4 py-4">
             {pendingCartCount > 0 && (
-              <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-sky-400/45 bg-sky-500/12 px-4 py-3">
+              <div className="ios-glass-tile mb-4 flex items-center justify-between gap-3 rounded-[22px] border-sky-300/50 px-4 py-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-300">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-200">
                     GROUP SEATS SELECTED
                   </div>
                   <div className="mt-0.5 text-xs font-semibold tabular-nums text-white">
@@ -584,7 +609,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                   <button
                     type="button"
                     onClick={onClearCart}
-                    className="rounded-full border border-white/18 bg-white/8 px-2.5 py-1.5 text-[11px] font-medium text-[#c9d6e8] transition-colors hover:bg-white/16 hover:text-white"
+                    className="ios-glass-pill rounded-full px-2.5 py-1.5 text-[11px] font-medium text-white/85 hover:text-white"
                   >
                     Clear
                   </button>
@@ -594,7 +619,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       onClose();
                       onOpenCartCheckout();
                     }}
-                    className="rounded-full bg-[#f2b705] px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em] text-[#09111f] shadow-md transition-colors hover:bg-[#ffca2c]"
+                    className="ios-glass-cta-gold rounded-full px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em]"
                   >
                     CHECKOUT
                   </button>
@@ -605,17 +630,17 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             {heldDetails.length > 0 ? (
               <div className="space-y-4">
                 {/* Summary Strip */}
-                <div className="flex items-center justify-between rounded-2xl border border-[#f2b705]/30 bg-gradient-to-r from-[#f2b705]/12 via-white/[0.04] to-[#8a1530]/18 px-4 py-3">
+                <div className="ios-glass-tile flex items-center justify-between rounded-[22px] border-[#ffd859]/35 px-4 py-3">
                   <div>
-                    <div className="text-[10px] font-semibold tracking-[0.1em] text-[#f2b705]">
+                    <div className="text-[10px] font-semibold tracking-[0.1em] text-[#ffe066]">
                       ALL UPCOMING FIXTURES
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-[#dce6f5]">
+                    <div className="mt-0.5 text-xs font-medium text-white/85">
                       {heldDetails.length} {heldDetails.length === 1 ? 'official pass' : 'official passes'} in wallet
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[9px] font-semibold tracking-[0.1em] text-[#9fb2cc]">
+                    <div className="text-[9px] font-semibold tracking-[0.1em] text-white/65">
                       TOTAL
                     </div>
                     <div className="font-display text-2xl font-extrabold leading-none tabular-nums text-white">
@@ -641,13 +666,13 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             ) : (
               /* Empty Wallet State */
               <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/16 bg-white/[0.06] shadow-inner">
-                  <Ticket className="h-9 w-9 text-[#f2b705]/85" />
+                <div className="ios-glass-tile flex h-20 w-20 items-center justify-center rounded-full">
+                  <Ticket className="h-9 w-9 text-[#ffe066]" />
                 </div>
                 <h3 className="mt-5 font-display text-2xl font-bold tracking-wide text-white">
                   NO TICKETS YET
                 </h3>
-                <p className="mt-1.5 max-w-[260px] text-xs leading-relaxed text-[#9cb0cc]">
+                <p className="mt-1.5 max-w-[260px] text-xs leading-relaxed text-white/75">
                   Choose any upcoming match date, pick an open seat inside Spotify Camp Nou, and your official ticket pass will appear here.
                 </p>
                 <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
@@ -657,7 +682,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       onSelectSection('205');
                       onClose();
                     }}
-                    className="rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffca2c]"
+                    className="ios-glass-cta-gold rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em]"
                   >
                     EXPLORE SEC 205
                   </button>
@@ -667,7 +692,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       onClose();
                       onOpenMatchPicker();
                     }}
-                    className="rounded-full border border-white/18 bg-white/8 px-5 py-2.5 text-xs font-semibold text-[#d7e2f2] transition-colors hover:bg-white/16 hover:text-white"
+                    className="ios-glass-pill rounded-full px-5 py-2.5 text-xs font-semibold text-white"
                   >
                     Pick match date
                   </button>
@@ -678,7 +703,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
         ) : activeTab === 'sections' ? (
           /* TAB 2: ALL STADIUM SECTIONS DIRECTORY */
           <>
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/12 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/14 px-4 py-3">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -694,10 +719,10 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                   onClick={() => setTierFilter(tab.id)}
                   className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                     tierFilter === tab.id
-                      ? 'bg-[#f2b705] text-[#09111f] shadow-md'
+                      ? 'ios-glass-cta-gold'
                       : tab.id === 'vip'
-                      ? 'border border-[#f2b705]/45 bg-[#f2b705]/12 text-[#f6cf59] hover:bg-[#f2b705]/24'
-                      : 'border border-white/14 bg-white/8 text-[#c9d6e8] hover:bg-white/16 hover:text-white'
+                      ? 'ios-glass-pill-gold text-[#ffe484]'
+                      : 'ios-glass-pill text-white/85 hover:text-white'
                   }`}
                 >
                   {tab.id === 'vip' && <Crown className="h-3 w-3" />}
@@ -711,6 +736,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 const isActive = sec.id === activeSectionId;
                 const isVip = sec.tier === 'vip';
                 const price = getMatchTicketPrice(sec.price, selectedMatch);
+                const avail = getSectionAvailability(sec, currentMatchHeldSeatIds);
                 return (
                   <button
                     key={sec.id}
@@ -719,39 +745,42 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       onSelectSection(sec.id);
                       onClose();
                     }}
-                    className={`mb-1.5 flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-all ${
+                    className={`mb-1.5 flex w-full items-center justify-between rounded-[20px] px-3.5 py-2.5 text-left transition-all ${
                       isActive
-                        ? 'border border-[#f2b705]/65 bg-[#f2b705]/16 shadow-sm'
+                        ? 'ios-glass-tile border-[#ffd859]/70 bg-[#f2b705]/18'
                         : isVip
-                        ? 'border border-[#f2b705]/28 bg-[#f2b705]/[0.06] hover:border-[#f2b705]/55 hover:bg-[#f2b705]/12'
-                        : 'border border-transparent hover:border-white/12 hover:bg-white/8'
+                        ? 'ios-glass-tile border-[#ffd859]/30 hover:border-[#ffd859]/60'
+                        : 'border border-transparent hover:border-white/20 hover:bg-white/10'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
                           className={`font-display text-xl font-bold tabular-nums tracking-wide ${
-                            isVip ? 'text-[#f6cf59]' : 'text-[#f4f6fa]'
+                            isVip ? 'text-[#ffe484]' : 'text-white'
                           }`}
                         >
                           {sec.id}
                         </span>
                         {isVip && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#f2b705]/45 bg-[#f2b705]/16 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-[#f7cf54]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#ffd859]/50 bg-[#f2b705]/20 px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-[#ffe484]">
                             <Crown className="h-2.5 w-2.5" />
                             VIP
                           </span>
                         )}
-                        <span className="truncate text-xs text-[#c2d1e5]">
+                        <span className="truncate text-xs text-white/85">
                           {sec.name} · {TIER_CONFIGS[sec.tier].label}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[11px] tabular-nums text-[#8ea3c2]">
-                        {sec.availableCount} seats open
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-white/65">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${avail.dotClass}`} />
+                        <span>{avail.remainingCount} seats open</span>
+                        <span className="text-white/30">·</span>
+                        <span className={avail.textClass}>{avail.label}</span>
                       </div>
                     </div>
                     <div className="shrink-0 pl-3 text-right">
-                      <div className="font-display text-lg font-bold tabular-nums text-[#f2b705]">
+                      <div className="font-display text-lg font-bold tabular-nums text-[#ffe066]">
                         ${price}
                       </div>
                     </div>
@@ -765,16 +794,16 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
           <div className="arena-scroll flex-1 overflow-y-auto px-4 py-4">
             {/* Supporter Profile Card (Ready for future account sync) */}
             <section aria-label="Supporter profile">
-              <div className="overflow-hidden rounded-2xl border border-white/16 bg-[#0e1a30]/90">
+              <div className="ios-glass-tile overflow-hidden rounded-[24px]">
                 <div
-                  className="flex items-center justify-between gap-3 px-4 py-3.5"
+                  className="flex items-center justify-between gap-3 border-b border-white/14 px-4 py-3.5"
                   style={{
                     background:
-                      'linear-gradient(104deg, #172448 0%, #2b1838 48%, #6d142c 100%)',
+                      'linear-gradient(104deg, rgba(28,48,102,0.58) 0%, rgba(56,24,68,0.48) 50%, rgba(132,24,52,0.46) 100%)',
                   }}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#f2b705]/80 bg-[#0b1528] font-display text-lg font-bold tracking-wider text-[#f2b705] shadow-md">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#f2b705]/85 bg-black/40 font-display text-lg font-bold tracking-wider text-[#ffe066] shadow-md">
                       {getUserInitials(userProfile.name)}
                     </div>
                     <div className="min-w-0">
@@ -782,7 +811,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                         {userProfile.name}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-white/80">
-                        <span className="font-semibold text-[#f6cf59]">
+                        <span className="font-semibold text-[#ffe484]">
                           {userProfile.membershipTier}
                         </span>
                         <span className="text-white/35">·</span>
@@ -796,7 +825,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       setDraftProfile(userProfile);
                       setIsEditingProfile((v) => !v);
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/25 bg-[#09111f]/55 px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:border-[#f2b705]/70 hover:text-[#f2b705]"
+                    className="ios-glass-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-white hover:text-[#ffe066]"
                   >
                     <Pencil className="h-3 w-3" />
                     <span>{isEditingProfile ? 'Cancel' : 'Edit'}</span>
@@ -806,7 +835,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 {isEditingProfile ? (
                   <form onSubmit={handleSaveProfile} className="space-y-3 px-4 py-3.5">
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/70">
                         Supporter Name
                       </label>
                       <input
@@ -817,11 +846,11 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                         }
                         maxLength={40}
                         placeholder="Your name"
-                        className="w-full rounded-xl border border-white/16 bg-[#091120] px-3 py-2 text-xs text-white placeholder-[#6f83a3] focus:border-[#f2b705]/70 focus:outline-none"
+                        className="w-full rounded-xl border border-white/22 bg-black/32 px-3 py-2 text-xs text-white placeholder-white/45 focus:border-[#ffd859]/80 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/70">
                         Email (for future tickets &amp; sync)
                       </label>
                       <input
@@ -832,12 +861,12 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                         }
                         maxLength={60}
                         placeholder="cule@fcbarcelona.cat"
-                        className="w-full rounded-xl border border-white/16 bg-[#091120] px-3 py-2 text-xs text-white placeholder-[#6f83a3] focus:border-[#f2b705]/70 focus:outline-none"
+                        className="w-full rounded-xl border border-white/22 bg-black/32 px-3 py-2 text-xs text-white placeholder-white/45 focus:border-[#ffd859]/80 focus:outline-none"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/70">
                           Membership
                         </label>
                         <select
@@ -848,7 +877,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                               membershipTier: e.target.value as MembershipTier,
                             }))
                           }
-                          className="w-full rounded-xl border border-white/16 bg-[#091120] px-2.5 py-2 text-xs text-white focus:border-[#f2b705]/70 focus:outline-none"
+                          className="w-full rounded-xl border border-white/22 bg-[#12161f] px-2.5 py-2 text-xs text-white focus:border-[#ffd859]/80 focus:outline-none"
                         >
                           {MEMBERSHIP_TIER_OPTIONS.map((tier) => (
                             <option key={tier} value={tier}>
@@ -858,7 +887,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8ea3c2]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/70">
                           Preferred Stand
                         </label>
                         <select
@@ -869,7 +898,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                               favoriteStand: e.target.value,
                             }))
                           }
-                          className="w-full rounded-xl border border-white/16 bg-[#091120] px-2.5 py-2 text-xs text-white focus:border-[#f2b705]/70 focus:outline-none"
+                          className="w-full rounded-xl border border-white/22 bg-[#12161f] px-2.5 py-2 text-xs text-white focus:border-[#ffd859]/80 focus:outline-none"
                         >
                           {FAVORITE_STAND_OPTIONS.map((stand) => (
                             <option key={stand} value={stand}>
@@ -883,13 +912,13 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsEditingProfile(false)}
-                        className="rounded-full border border-white/16 bg-white/6 px-3.5 py-1.5 text-xs font-medium text-[#c9d6e8] hover:bg-white/12 hover:text-white"
+                        className="ios-glass-pill rounded-full px-3.5 py-1.5 text-xs font-medium text-white/85 hover:text-white"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#f2b705] px-4 py-1.5 text-xs font-bold text-[#09111f] transition-colors hover:bg-[#ffca2c]"
+                        className="ios-glass-cta-gold inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold"
                       >
                         <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                         Save Details
@@ -897,34 +926,34 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     </div>
                   </form>
                 ) : (
-                  <div className="divide-y divide-white/10 px-4 py-1">
+                  <div className="divide-y divide-white/12 px-4 py-1">
                     <div className="flex items-center justify-between py-2.5 text-xs">
-                      <span className="flex items-center gap-2 text-[#8ea3c2]">
-                        <User className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                      <span className="flex items-center gap-2 text-white/70">
+                        <User className="h-3.5 w-3.5 text-[#ffe066]" />
                         Account Email
                       </span>
-                      <span className="max-w-[200px] truncate font-medium text-[#e6eefb]">
+                      <span className="max-w-[200px] truncate font-medium text-white">
                         {userProfile.email || 'Not linked yet'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5 text-xs">
-                      <span className="flex items-center gap-2 text-[#8ea3c2]">
-                        <MapPin className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                      <span className="flex items-center gap-2 text-white/70">
+                        <MapPin className="h-3.5 w-3.5 text-[#ffe066]" />
                         Preferred Stand
                       </span>
-                      <span className="max-w-[200px] truncate font-medium text-[#e6eefb]">
+                      <span className="max-w-[200px] truncate font-medium text-white">
                         {userProfile.favoriteStand}
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5 text-xs">
-                      <span className="flex items-center gap-2 text-[#8ea3c2]">
-                        <Ticket className="h-3.5 w-3.5 text-[#f2b705]/80" />
+                      <span className="flex items-center gap-2 text-white/70">
+                        <Ticket className="h-3.5 w-3.5 text-[#ffe066]" />
                         Saved Passes
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveTab('tickets')}
-                        className="font-semibold tabular-nums text-[#f2b705] hover:underline"
+                        className="font-semibold tabular-nums text-[#ffe066] hover:underline"
                       >
                         {heldDetails.length}{' '}
                         {heldDetails.length === 1 ? 'ticket' : 'tickets'}
@@ -936,41 +965,89 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             </section>
 
             {/* Atmosphere & Audio Controls */}
-            <section className="mt-5 border-t border-white/12 pt-4" aria-label="Atmosphere and audio">
+            <section className="mt-5 border-t border-white/14 pt-4" aria-label="Atmosphere and audio">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8ea3c2]">
-                  Atmosphere &amp; Audio
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-white/65">
+                  Theme, Atmosphere &amp; Audio
                 </h3>
               </div>
 
               <div className="space-y-2.5">
-                {/* Day / Night Mode Segmented Switch */}
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                {/* Glassmorphism UI Theme Switcher (iOS Liquid Glass / Classic Navy Glass) */}
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/14 bg-[#0d1930] text-[#f2b705]">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        glassTheme === 'liquid'
+                          ? 'border-white/35 bg-white/18 text-white'
+                          : 'border-[#f2b705]/45 bg-[#122244] text-[#ffe066]'
+                      }`}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">Glass Theme</div>
+                      <div className="text-[11px] text-white/68">
+                        {glassTheme === 'liquid' ? 'Liquid Glass' : 'Classic Glass'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="ios-glass-track flex shrink-0 rounded-full p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onChangeGlassTheme('liquid')}
+                      aria-pressed={glassTheme === 'liquid'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        glassTheme === 'liquid'
+                          ? 'ios-glass-cta-gold'
+                          : 'text-white/75 hover:text-white'
+                      }`}
+                    >
+                      Liquid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeGlassTheme('classic')}
+                      aria-pressed={glassTheme === 'classic'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        glassTheme === 'classic'
+                          ? 'ios-glass-cta-blue'
+                          : 'text-white/75 hover:text-white'
+                      }`}
+                    >
+                      Classic
+                    </button>
+                  </div>
+                </div>
+
+                {/* Day / Night Mode Segmented Switch */}
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/12 text-[#ffe066]">
                       {timeOfDay === 'day' ? (
-                        <Sun className="h-4 w-4 text-[#f8c948]" />
+                        <Sun className="h-4 w-4 text-[#ffe066]" />
                       ) : (
-                        <Moon className="h-4 w-4 text-[#9ec5ff]" />
+                        <Moon className="h-4 w-4 text-sky-200" />
                       )}
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white">Match Lighting</div>
-                      <div className="text-[11px] text-[#8ea3c2]">
+                      <div className="text-[11px] text-white/68">
                         {timeOfDay === 'night' ? 'Floodlit night match' : 'Clear Barcelona daylight'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 rounded-full border border-white/14 bg-[#081020] p-0.5">
+                  <div className="ios-glass-track flex shrink-0 rounded-full p-0.5">
                     <button
                       type="button"
                       onClick={() => onChangeTimeOfDay('night')}
                       aria-pressed={timeOfDay === 'night'}
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
                         timeOfDay === 'night'
-                          ? 'bg-[#1f3b6b] text-white shadow-sm'
-                          : 'text-[#8ea3c2] hover:text-white'
+                          ? 'ios-glass-cta-blue'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       <Moon className="h-3 w-3" />
@@ -982,8 +1059,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       aria-pressed={timeOfDay === 'day'}
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
                         timeOfDay === 'day'
-                          ? 'bg-[#f2b705] text-[#09111f] shadow-sm'
-                          : 'text-[#8ea3c2] hover:text-white'
+                          ? 'ios-glass-cta-gold'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       <Sun className="h-3 w-3" />
@@ -993,16 +1070,16 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 </div>
 
                 {/* Stadium Weather Segmented Switch (Clear / Light Rain / Light Snow) */}
-                <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                <div className="ios-glass-tile rounded-[22px] px-3.5 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                           weatherMode === 'rain'
-                            ? 'border-sky-400/50 bg-sky-500/16 text-sky-300'
+                            ? 'border-sky-300/55 bg-sky-500/22 text-sky-200'
                             : weatherMode === 'snow'
-                            ? 'border-cyan-300/55 bg-cyan-400/16 text-cyan-200'
-                            : 'border-white/14 bg-[#0d1930] text-[#f2b705]'
+                            ? 'border-cyan-200/60 bg-cyan-400/22 text-cyan-100'
+                            : 'border-white/20 bg-white/12 text-[#ffe066]'
                         }`}
                       >
                         {weatherMode === 'rain' ? (
@@ -1015,7 +1092,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-white">Stadium Weather</div>
-                        <div className="text-[11px] text-[#8ea3c2]">
+                        <div className="text-[11px] text-white/68">
                           {weatherMode === 'rain'
                             ? 'Light drizzle'
                             : weatherMode === 'snow'
@@ -1031,10 +1108,10 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       onClick={onToggleAutoWeather}
                       aria-pressed={autoWeatherCycle}
                       title="Automatically cycle Clear, Rain, and Snow every 25 seconds"
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-all ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-all ${
                         autoWeatherCycle
-                          ? 'border-[#f2b705]/60 bg-[#f2b705]/18 text-[#f6cf59]'
-                          : 'border-white/16 bg-white/[0.06] text-[#8ea3c2] hover:text-white'
+                          ? 'ios-glass-pill-gold text-[#ffe484]'
+                          : 'ios-glass-pill text-white/75 hover:text-white'
                       }`}
                     >
                       <RefreshCw className="h-3 w-3" />
@@ -1042,15 +1119,15 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     </button>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-full border border-white/14 bg-[#081020] p-0.5">
+                  <div className="ios-glass-track mt-2.5 grid grid-cols-3 gap-1 rounded-full p-0.5">
                     <button
                       type="button"
                       onClick={() => onChangeWeatherMode('clear')}
                       aria-pressed={weatherMode === 'clear'}
                       className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                         weatherMode === 'clear'
-                          ? 'bg-[#f2b705] text-[#09111f] shadow-sm'
-                          : 'text-[#8ea3c2] hover:text-white'
+                          ? 'ios-glass-cta-gold'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       <CloudSun className="h-3 w-3" />
@@ -1062,8 +1139,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       aria-pressed={weatherMode === 'rain'}
                       className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                         weatherMode === 'rain'
-                          ? 'bg-[#2689ff] text-white shadow-sm'
-                          : 'text-[#8ea3c2] hover:text-white'
+                          ? 'ios-glass-cta-blue'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       <CloudRain className="h-3 w-3" />
@@ -1075,8 +1152,8 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                       aria-pressed={weatherMode === 'snow'}
                       className={`inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                         weatherMode === 'snow'
-                          ? 'bg-cyan-400 text-[#09111f] shadow-sm'
-                          : 'text-[#8ea3c2] hover:text-white'
+                          ? 'border border-cyan-100/75 bg-gradient-to-b from-cyan-200 to-cyan-400 text-[#09111f] shadow-sm'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       <Snowflake className="h-3 w-3" />
@@ -1086,20 +1163,20 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 </div>
 
                 {/* Cant del Barça Stadium Anthem */}
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                         isAnthemPlaying
-                          ? 'border-[#f2b705]/55 bg-[#f2b705]/16 text-[#f2b705]'
-                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                          ? 'border-[#ffd859]/60 bg-[#f2b705]/22 text-[#ffe066]'
+                          : 'border-white/20 bg-white/12 text-white/80'
                       }`}
                     >
                       <Music className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white">Cant del Barça</div>
-                      <div className="text-[11px] text-[#8ea3c2]">
+                      <div className="text-[11px] text-white/68">
                         {isAnthemPlaying ? 'Stadium anthem playing' : 'Anthem paused'}
                       </div>
                     </div>
@@ -1110,10 +1187,10 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     data-anthem-toggle="true"
                     onClick={onToggleAnthem}
                     aria-pressed={isAnthemPlaying}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
                       isAnthemPlaying
-                        ? 'border-[#f2b705]/65 bg-[#f2b705] text-[#09111f] shadow-sm hover:bg-[#ffca2c]'
-                        : 'border-white/18 bg-white/8 text-[#e2ebf7] hover:border-[#f2b705]/55 hover:text-[#f2b705]'
+                        ? 'ios-glass-cta-gold'
+                        : 'ios-glass-pill text-white hover:text-[#ffe066]'
                     }`}
                   >
                     {isAnthemPlaying ? (
@@ -1131,20 +1208,20 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 </div>
 
                 {/* Retractable Canopy Roof */}
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                         roofOpen
-                          ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
-                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                          ? 'border-amber-300/55 bg-amber-400/20 text-amber-200'
+                          : 'border-white/20 bg-white/12 text-white/80'
                       }`}
                     >
                       <CanopyGlyph className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white">Arena Canopy Roof</div>
-                      <div className="text-[11px] text-[#8ea3c2]">
+                      <div className="text-[11px] text-white/68">
                         {roofOpen ? 'Roof open · bowl visible' : 'Roof closed · exterior view'}
                       </div>
                     </div>
@@ -1155,12 +1232,14 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     role="switch"
                     aria-checked={roofOpen}
                     onClick={onToggleRoof}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                      roofOpen ? 'bg-[#f2b705]' : 'bg-white/18'
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                      roofOpen
+                        ? 'border-[#ffe484]/70 bg-[#f2b705]'
+                        : 'border-white/20 bg-white/18'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-md transition-transform ${
                         roofOpen ? 'translate-x-5.5' : 'translate-x-0.5'
                       }`}
                     />
@@ -1170,29 +1249,29 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
             </section>
 
             {/* Pitch Groundskeeping Controls */}
-            <section className="mt-5 border-t border-white/12 pt-4" aria-label="Pitch groundskeeping">
+            <section className="mt-5 border-t border-white/14 pt-4" aria-label="Pitch groundskeeping">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8ea3c2]">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-white/65">
                   Pitch Groundskeeping
                 </h3>
               </div>
 
               <div className="space-y-2.5">
                 {/* Pitch Sprinklers Toggle */}
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                         sprinklersOn
-                          ? 'border-sky-400/55 bg-sky-500/18 text-sky-300'
-                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                          ? 'border-sky-300/60 bg-sky-500/22 text-sky-200'
+                          : 'border-white/20 bg-white/12 text-white/80'
                       }`}
                     >
                       <Droplets className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white">Pitch Sprinklers</div>
-                      <div className="text-[11px] text-[#8ea3c2]">
+                      <div className="text-[11px] text-white/68">
                         {sprinklersOn ? 'Pop-up irrigation active' : 'Irrigation off'}
                       </div>
                     </div>
@@ -1203,12 +1282,14 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     role="switch"
                     aria-checked={sprinklersOn}
                     onClick={onToggleSprinklers}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                      sprinklersOn ? 'bg-sky-500' : 'bg-white/18'
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                      sprinklersOn
+                        ? 'border-sky-200/70 bg-sky-500'
+                        : 'border-white/20 bg-white/18'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-md transition-transform ${
                         sprinklersOn ? 'translate-x-5.5' : 'translate-x-0.5'
                       }`}
                     />
@@ -1216,20 +1297,20 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                 </div>
 
                 {/* Turf Mowers Toggle */}
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-3">
+                <div className="ios-glass-tile flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                         mowersOn
-                          ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300'
-                          : 'border-white/14 bg-[#0d1930] text-[#a7bad6]'
+                          ? 'border-emerald-300/60 bg-emerald-500/22 text-emerald-200'
+                          : 'border-white/20 bg-white/12 text-white/80'
                       }`}
                     >
                       <MowerGlyph className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white">Turf Mowers</div>
-                      <div className="text-[11px] text-[#8ea3c2]">
+                      <div className="text-[11px] text-white/68">
                         {mowersOn ? 'Cutting stripes on pitch' : 'Parked at touchline'}
                       </div>
                     </div>
@@ -1240,12 +1321,14 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
                     role="switch"
                     aria-checked={mowersOn}
                     onClick={onToggleMowers}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                      mowersOn ? 'bg-emerald-500' : 'bg-white/18'
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                      mowersOn
+                        ? 'border-emerald-200/70 bg-emerald-500'
+                        : 'border-white/20 bg-white/18'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-md transition-transform ${
                         mowersOn ? 'translate-x-5.5' : 'translate-x-0.5'
                       }`}
                     />
@@ -1256,7 +1339,7 @@ export const SectionDrawer: React.FC<SectionDrawerProps> = ({
           </div>
         )}
 
-        <div className="border-t border-white/12 px-5 py-3 text-[11px] text-[#9bb0cc]">
+        <div className="border-t border-white/14 px-5 py-3 text-[11px] text-white/68">
           {activeTab === 'tickets'
             ? 'Tap any pass QR to open live hand-held ticket view.'
             : activeTab === 'sections'

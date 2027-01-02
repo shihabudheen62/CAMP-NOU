@@ -14,7 +14,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ARENA_SECTIONS, TIER_CONFIGS, ViewMode, getSectionById } from './arena/arenaData';
+import {
+  ARENA_SECTIONS,
+  TIER_CONFIGS,
+  ViewMode,
+  getSectionAvailability,
+  getSectionById,
+} from './arena/arenaData';
 import { ArenaViewport, HoverAnchor } from './arena/ArenaViewport';
 import { TimeOfDayMode, WeatherMode } from './arena/buildArena';
 import {
@@ -24,13 +30,20 @@ import {
   makeBookingKey,
   parseBookingKey,
 } from './arena/matches';
-import { DrawerTab, SectionDrawer, UserProfile, getUserInitials } from './components/SectionDrawer';
+import {
+  DrawerTab,
+  GlassTheme,
+  SectionDrawer,
+  UserProfile,
+  getUserInitials,
+} from './components/SectionDrawer';
 import { TicketModal, TicketSeatItem } from './components/TicketModal';
 import { MatchPickerModal } from './components/MatchPickerModal';
 import { CampNouLockup } from './components/ClubLogos';
 
 const STORAGE_KEY = 'camp_nou_held_seats_v1';
 const PROFILE_STORAGE_KEY = 'camp_nou_user_profile_v1';
+const GLASS_THEME_STORAGE_KEY = 'camp_nou_glass_theme_v2';
 
 const DEFAULT_USER_PROFILE: UserProfile = {
   name: 'Culé Supporter',
@@ -95,10 +108,28 @@ export default function App() {
   const [sprinklersOn, setSprinklersOn] = useState(true);
   const [mowersOn, setMowersOn] = useState(true);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayMode>('night');
+  const [glassTheme, setGlassTheme] = useState<GlassTheme>(() => {
+    try {
+      const saved = window.localStorage.getItem(GLASS_THEME_STORAGE_KEY);
+      if (saved === 'classic' || saved === 'liquid') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'liquid';
+  });
   const [weatherMode, setWeatherMode] = useState<WeatherMode>('clear');
   const [autoWeatherCycle, setAutoWeatherCycle] = useState(true);
   const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
   const [resetToken, setResetToken] = useState(0);
+
+  useEffect(() => {
+    document.documentElement.dataset.glassTheme = glassTheme;
+    try {
+      window.localStorage.setItem(GLASS_THEME_STORAGE_KEY, glassTheme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [glassTheme]);
 
   const anthemAudioRef = useRef<HTMLAudioElement | null>(null);
   const anthemUserPausedRef = useRef(false);
@@ -670,39 +701,23 @@ export default function App() {
         }`}
       />
 
-      {/* Top Navigation Header — Full bar in Overview; minimal floating controls in deeper views */}
-      <header
-        className={`fixed inset-x-0 top-0 z-20 ${
-          viewMode === 'overview'
-            ? 'sm:pointer-events-none sm:px-7 sm:pt-5'
-            : 'pointer-events-none px-3 pt-3 sm:px-7 sm:pt-5'
-        }`}
-      >
-        <div
-          className={
-            viewMode === 'overview'
-              ? 'grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/14 bg-[#0a1428]/92 px-3 py-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.4)] sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none'
-              : 'grid grid-cols-[1fr_auto_1fr] items-center gap-2'
-          }
-        >
+      {/* Top Navigation Header — Floating iOS 26 Liquid Glass controls */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 px-3 pt-3 sm:px-7 sm:pt-5">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           {/* Left: Section list (Overview) / Back (Deeper views) */}
           <div className="pointer-events-auto flex items-center justify-start">
             <button
               type="button"
               onClick={handleBack}
               aria-label={viewMode === 'overview' ? 'Section list' : 'Back'}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-full border text-xs font-medium tracking-wide text-[#eef3fb] transition-all hover:border-white/35 hover:text-[#f2b705] ${
-                viewMode === 'overview'
-                  ? 'h-9 border-white/18 bg-white/[0.08] px-3 hover:bg-white/16 sm:h-auto sm:border-white/20 sm:bg-[#0b1528]/88 sm:px-4 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.42)]'
-                  : 'border-white/20 bg-[#0b1528]/88 px-3.5 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.42)] hover:bg-[#101f3a]/95 sm:px-4'
-              }`}
+              className="ios-glass-pill flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs font-medium tracking-wide text-white hover:text-[#ffe066] sm:h-auto sm:px-4 sm:py-2"
             >
               {viewMode === 'overview' ? (
                 <>
                   <Menu className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
                   <span className="hidden sm:inline">Section list</span>
                   {bookedKeys.size > 0 && (
-                    <span className="hidden rounded-full bg-[#f2b705]/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#f2b705] sm:inline">
+                    <span className="hidden rounded-full bg-[#f2b705]/25 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#ffe066] sm:inline">
                       {bookedKeys.size}
                     </span>
                   )}
@@ -727,7 +742,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleTitleClick}
-              className="pointer-events-auto flex items-center justify-center rounded-full px-1 py-0.5 transition-all hover:opacity-90 sm:border sm:border-white/16 sm:bg-[#0b1528]/86 sm:px-5 sm:py-2 sm:shadow-[0_8px_28px_rgba(0,0,0,0.42)] sm:hover:border-white/30 sm:hover:bg-[#0b1528]/95"
+              className="ios-glass-pill pointer-events-auto flex items-center justify-center rounded-full px-3.5 py-1.5 sm:px-5 sm:py-2"
             >
               <CampNouLockup />
             </button>
@@ -735,7 +750,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Booking mode"
-              className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/20 bg-[#0a1428]/92 p-1 shadow-[0_12px_32px_rgba(0,0,0,0.52)]"
+              className="ios-glass-card pointer-events-auto inline-flex items-center gap-1 rounded-full p-1"
             >
               <button
                 type="button"
@@ -743,8 +758,8 @@ export default function App() {
                 aria-pressed={bookingMode === 'single'}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-all ${
                   bookingMode === 'single'
-                    ? 'bg-[#f2b705] text-[#09111f] shadow-md'
-                    : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+                    ? 'ios-glass-cta-gold'
+                    : 'text-white/80 hover:bg-white/14 hover:text-white'
                 }`}
               >
                 <User className="h-3.5 w-3.5" />
@@ -756,8 +771,8 @@ export default function App() {
                 aria-pressed={bookingMode === 'group'}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-all ${
                   bookingMode === 'group'
-                    ? 'bg-[#2689ff] text-white shadow-md'
-                    : 'text-[#c9d6e8] hover:bg-white/10 hover:text-white'
+                    ? 'ios-glass-cta-blue'
+                    : 'text-white/80 hover:bg-white/14 hover:text-white'
                 }`}
               >
                 <Users className="h-3.5 w-3.5" />
@@ -766,8 +781,8 @@ export default function App() {
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                       bookingMode === 'group'
-                        ? 'bg-white/22 text-white'
-                        : 'bg-[#2689ff]/30 text-sky-200'
+                        ? 'bg-white/25 text-white'
+                        : 'bg-[#2689ff]/35 text-sky-100'
                     }`}
                   >
                     {currentMatchCartItems.length}
@@ -789,10 +804,10 @@ export default function App() {
                   setDrawerOpen(true);
                 }}
                 aria-label="My tickets"
-                className={`relative flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-all sm:hidden ${
+                className={`relative flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold sm:hidden ${
                   bookedKeys.size > 0
-                    ? 'border-[#f2b705]/60 bg-[#f2b705]/18 text-[#f2b705]'
-                    : 'border-white/18 bg-white/[0.07] text-[#eef3fb]'
+                    ? 'ios-glass-pill-gold text-[#ffe37d]'
+                    : 'ios-glass-pill text-white'
                 }`}
               >
                 <Ticket className="h-4 w-4" />
@@ -806,17 +821,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMatchPickerOpen(true)}
-                className="hidden items-center gap-3 rounded-full border border-white/18 bg-[#0b1528]/88 px-4 py-2 text-right shadow-[0_8px_24px_rgba(0,0,0,0.38)] transition-all hover:border-[#f2b705]/55 hover:bg-[#101f3a]/95 sm:flex"
+                className="ios-glass-pill hidden items-center gap-3 rounded-full px-4 py-2 text-right sm:flex"
               >
                 <div>
-                  <div className="whitespace-nowrap text-xs font-semibold text-[#eef3fb]">
-                    FC Barcelona <span className="mx-1 text-[#8da3c4]">v</span> {selectedMatch.opponent}
+                  <div className="whitespace-nowrap text-xs font-semibold text-white">
+                    FC Barcelona <span className="mx-1 text-white/60">v</span> {selectedMatch.opponent}
                   </div>
-                  <div className="mt-0.5 whitespace-nowrap text-[10.5px] tabular-nums text-[#b4c4dc]">
+                  <div className="mt-0.5 whitespace-nowrap text-[10.5px] tabular-nums text-white/75">
                     {selectedMatch.dateLabel}, {selectedMatch.time} · {selectedMatch.competition}
                   </div>
                 </div>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/16 bg-white/8 text-[#f2b705]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/14 text-[#ffd859]">
                   <ChevronDown className="h-3.5 w-3.5" />
                 </span>
               </button>
@@ -830,12 +845,12 @@ export default function App() {
                 }}
                 aria-label="Open profile and stadium controls"
                 title="Profile & Stadium Controls"
-                className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-[#0b1528]/88 pl-1.5 pr-2.5 text-xs font-medium text-[#eef3fb] shadow-[0_8px_24px_rgba(0,0,0,0.38)] transition-all hover:border-[#f2b705]/60 hover:bg-[#101f3a]/95 sm:h-11 sm:pl-1.5 sm:pr-3.5"
+                className="ios-glass-pill flex h-9 items-center gap-2 whitespace-nowrap rounded-full pl-1.5 pr-2.5 text-xs font-medium text-white sm:h-11 sm:pl-1.5 sm:pr-3.5"
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#f2b705]/70 bg-gradient-to-br from-[#1b2c59] to-[#7a1631] font-display text-xs font-bold tracking-wider text-[#f6cf59] sm:h-7 sm:w-7">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#f2b705]/75 bg-gradient-to-br from-[#1b2c59] to-[#7a1631] font-display text-xs font-bold tracking-wider text-[#f6cf59] shadow-sm sm:h-7 sm:w-7">
                   {getUserInitials(userProfile.name)}
                 </span>
-                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#c9d6e8]" />
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-white/85" />
                 <span className="hidden lg:inline">Controls</span>
               </button>
             </div>
@@ -846,43 +861,61 @@ export default function App() {
 
         {/* Sleek Mobile Match Date Selector Pill right beneath the navbar (Overview only) */}
         {viewMode === 'overview' && (
-          <div className="mt-2.5 flex justify-center px-3 sm:hidden">
+          <div className="mt-2.5 flex justify-center sm:hidden">
             <button
               type="button"
               onClick={() => setMatchPickerOpen(true)}
-              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/18 bg-[#0b1528]/90 px-3.5 py-1.5 text-[11px] font-medium text-[#eef3fb] shadow-lg"
+              className="ios-glass-pill pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-medium text-white"
             >
-              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#f2b705]" />
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#ffd859]" />
               <span className="truncate font-semibold">Barça v {selectedMatch.opponent}</span>
-              <span className="text-white/35">·</span>
-              <span className="shrink-0 tabular-nums text-[#b9cbe4]">{selectedMatch.shortDate}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#f2b705]" />
+              <span className="text-white/40">·</span>
+              <span className="shrink-0 tabular-nums text-white/80">{selectedMatch.shortDate}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#ffd859]" />
             </button>
           </div>
         )}
       </header>
 
-      {/* Floating 3D-Anchored Hover Callout — Overview Mode */}
-      {viewMode === 'overview' && hoverAnchor?.section && !ticketModalOpen && !matchPickerOpen && (
-        <div
-          style={{
-            transform: `translate(${Math.round(hoverAnchor.x)}px, ${Math.round(hoverAnchor.y)}px) translate(-50%, -115%)`,
-          }}
-          className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
-        >
-          <div className="min-w-[192px] rounded-2xl border border-[#f2b705]/45 bg-[#0b1528]/92 px-4 py-2.5 text-center shadow-[0_14px_36px_rgba(0,0,0,0.55)]">
-            <div className="font-display text-3xl font-bold leading-none tabular-nums text-[#f8fafc]">
-              {hoverAnchor.section.id}
+      {/* Floating 3D-Anchored Hover Callout — Overview Mode (Green / Yellow / Red cinema availability) */}
+      {viewMode === 'overview' &&
+        hoverAnchor?.section &&
+        !ticketModalOpen &&
+        !matchPickerOpen &&
+        (() => {
+          const avail = getSectionAvailability(hoverAnchor.section, currentMatchHeldSeatIds);
+          return (
+            <div
+              style={{
+                transform: `translate(${Math.round(hoverAnchor.x)}px, ${Math.round(hoverAnchor.y)}px) translate(-50%, -115%)`,
+              }}
+              className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
+            >
+              <div
+                className={`ios-glass-card min-w-[202px] rounded-[24px] px-4 py-2.5 text-center ${avail.calloutBorderClass}`}
+              >
+                <div className="flex items-center justify-center gap-2">
+                  <span className="font-display text-3xl font-bold leading-none tabular-nums text-white">
+                    {hoverAnchor.section.id}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.04em] ${avail.badgeClass}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${avail.dotClass}`} />
+                    {avail.label}
+                  </span>
+                </div>
+                <div className="mt-1 text-[10px] font-medium tracking-[0.08em] text-white/85">
+                  {hoverAnchor.section.zoneLabel}
+                </div>
+                <div className={`mt-0.5 text-[11px] font-medium tabular-nums ${avail.textClass}`}>
+                  {avail.remainingCount} seats left · from $
+                  {getMatchTicketPrice(hoverAnchor.section.price, selectedMatch)}
+                </div>
+              </div>
             </div>
-            <div className="mt-1 text-[10px] font-medium tracking-[0.08em] text-[#d5e0f0]">
-              {hoverAnchor.section.zoneLabel}
-            </div>
-            <div className="mt-0.5 text-[11px] tabular-nums text-[#f2b705]">
-              {hoverAnchor.section.availableCount} seats from ${getMatchTicketPrice(hoverAnchor.section.price, selectedMatch)}
-            </div>
-          </div>
-        </div>
-      )}
+          );
+        })()}
 
       {/* Floating 3D-Anchored Hover Callout — Section Mode */}
       {viewMode === 'section' && hoverAnchor?.seat && hoverAnchor.section && !ticketModalOpen && !matchPickerOpen && (
@@ -892,11 +925,11 @@ export default function App() {
           }}
           className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
         >
-          <div className="min-w-[128px] rounded-2xl border border-white/25 bg-[#0b1528]/92 px-3.5 py-2 text-center shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
-            <div className="text-[10px] font-medium tracking-[0.08em] tabular-nums text-[#d2deee]">
+          <div className="ios-glass-card min-w-[132px] rounded-[22px] px-3.5 py-2 text-center">
+            <div className="text-[10px] font-medium tracking-[0.08em] tabular-nums text-white/80">
               ROW {hoverAnchor.seat.row}, SEAT {hoverAnchor.seat.seat}
             </div>
-            <div className="mt-0.5 font-display text-xl font-bold leading-tight tabular-nums text-[#f8fafc]">
+            <div className="mt-0.5 font-display text-xl font-bold leading-tight tabular-nums text-white">
               {currentMatchHeldSeatIds.has(hoverAnchor.seat.id)
                 ? 'BOOKED'
                 : currentMatchCartSeatIds.has(hoverAnchor.seat.id)
@@ -908,7 +941,7 @@ export default function App() {
             {bookingMode === 'group' &&
               hoverAnchor.seat.status === 'available' &&
               !currentMatchHeldSeatIds.has(hoverAnchor.seat.id) && (
-                <div className="mt-0.5 text-[9.5px] font-semibold tracking-[0.06em] text-sky-300">
+                <div className="mt-0.5 text-[9.5px] font-semibold tracking-[0.06em] text-sky-200">
                   {currentMatchCartSeatIds.has(hoverAnchor.seat.id)
                     ? 'Tap to remove'
                     : 'Tap to add to group'}
@@ -933,13 +966,13 @@ export default function App() {
                 setDrawerTab('tickets');
                 setDrawerOpen(true);
               }}
-              className={`flex items-center gap-2.5 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition-all ${
+              className={`flex items-center gap-2.5 whitespace-nowrap rounded-full px-5 py-2.5 text-xs font-semibold tracking-wide ${
                 bookedKeys.size > 0
-                  ? 'border border-[#f2b705]/65 bg-[#1b2238]/92 text-white hover:bg-[#f2b705] hover:text-[#09111f]'
-                  : 'border border-white/22 bg-[#0b1528]/88 text-[#e6edf7] hover:border-[#f2b705]/55 hover:bg-[#132240]/95 hover:text-[#f2b705]'
+                  ? 'ios-glass-pill-gold text-white'
+                  : 'ios-glass-pill text-white/95 hover:text-[#ffe066]'
               }`}
             >
-              <Ticket className={`h-4 w-4 ${bookedKeys.size > 0 ? 'text-[#f2b705]' : ''}`} />
+              <Ticket className={`h-4 w-4 ${bookedKeys.size > 0 ? 'text-[#ffe066]' : ''}`} />
               <span>My tickets</span>
               {bookedKeys.size > 0 && (
                 <span className="rounded-full bg-[#f2b705] px-2 py-0.5 text-[10.5px] font-bold tabular-nums leading-none text-[#09111f]">
@@ -954,10 +987,10 @@ export default function App() {
                 ensureAnthemPlaying();
                 handleSelectSection('V2');
               }}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition-all ${
+              className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-semibold tracking-wide ${
                 activeSection?.tier === 'vip'
-                  ? 'border-[#f2b705] bg-[#f2b705] text-[#09111f]'
-                  : 'border-[#f2b705]/55 bg-[#121e36]/92 text-[#f6cf59] hover:border-[#f2b705] hover:bg-[#f2b705] hover:text-[#09111f]'
+                  ? 'ios-glass-cta-gold'
+                  : 'ios-glass-pill-gold text-[#ffe484]'
               }`}
             >
               <Crown className="h-3.5 w-3.5" />
@@ -966,27 +999,27 @@ export default function App() {
 
             {/* Pending Group Cart Pill in Overview mode so users never lose track of picked seats */}
             {currentMatchCartItems.length > 0 && (
-              <div className="flex items-center gap-1.5 rounded-full border border-sky-400/55 bg-[#0c1d38]/94 p-1 pl-3 shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
-                <ShoppingBag className="h-3.5 w-3.5 text-sky-300" />
+              <div className="ios-glass-card flex items-center gap-1.5 rounded-full border-sky-300/60 p-1 pl-3">
+                <ShoppingBag className="h-3.5 w-3.5 text-sky-200" />
                 <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-white">
                   {currentMatchCartItems.length}{' '}
                   {currentMatchCartItems.length === 1 ? 'seat' : 'seats'}
                 </span>
-                <span className="text-xs font-bold tabular-nums text-[#f2b705]">
+                <span className="text-xs font-bold tabular-nums text-[#ffe066]">
                   ${currentMatchCartTotal}
                 </span>
                 <button
                   type="button"
                   onClick={handleClearCurrentCart}
                   aria-label="Clear selected group seats"
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#9eb4d4] transition-colors hover:bg-white/12 hover:text-white"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/16 hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={handleOpenCartCheckout}
-                  className="whitespace-nowrap rounded-full bg-[#f2b705] px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em] text-[#09111f] transition-colors hover:bg-[#ffca2c]"
+                  className="ios-glass-cta-gold whitespace-nowrap rounded-full px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em]"
                 >
                   BOOK {currentMatchCartItems.length}
                 </button>
@@ -997,65 +1030,65 @@ export default function App() {
 
         {/* Mobile Group Cart Pill when in overview mode */}
         {viewMode === 'overview' && currentMatchCartItems.length > 0 && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-sky-400/55 bg-[#0c1d38]/95 p-1 pl-3 shadow-xl sm:hidden">
-            <ShoppingBag className="h-3.5 w-3.5 text-sky-300" />
+          <div className="ios-glass-card pointer-events-auto flex items-center gap-2 rounded-full border-sky-300/60 p-1 pl-3 sm:hidden">
+            <ShoppingBag className="h-3.5 w-3.5 text-sky-200" />
             <span className="text-xs font-semibold tabular-nums text-white">
               {currentMatchCartItems.length} {currentMatchCartItems.length === 1 ? 'seat' : 'seats'} ·{' '}
-              <span className="text-[#f2b705]">${currentMatchCartTotal}</span>
+              <span className="text-[#ffe066]">${currentMatchCartTotal}</span>
             </span>
             <button
               type="button"
               onClick={handleClearCurrentCart}
               aria-label="Clear selected seats"
-              className="flex h-6 w-6 items-center justify-center rounded-full text-[#a6bad6] hover:bg-white/12 hover:text-white"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-white/75 hover:bg-white/16 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={handleOpenCartCheckout}
-              className="rounded-full bg-[#f2b705] px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em] text-[#09111f]"
+              className="ios-glass-cta-gold rounded-full px-3.5 py-1.5 font-display text-sm font-bold tracking-[0.06em]"
             >
               BOOK {currentMatchCartItems.length}
             </button>
           </div>
         )}
 
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-white/16 bg-[#0b1528]/90 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.5)] sm:gap-5 sm:px-5 sm:py-3">
+        <div className="ios-glass-card pointer-events-auto flex flex-wrap items-center justify-end gap-3 rounded-[26px] px-4 py-2.5 sm:gap-5 sm:px-5 sm:py-3">
           {viewMode === 'seat' && activeSection && activeSeat ? (
             <>
               <div className="flex items-center gap-3 text-left">
-                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-[#f8fafc] sm:text-[40px]">
+                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-white sm:text-[40px]">
                   {activeSection.id}
                 </div>
                 <div>
-                  <div className="text-xs font-semibold tracking-[0.06em] tabular-nums text-[#f0f4fa]">
+                  <div className="text-xs font-semibold tracking-[0.06em] tabular-nums text-white">
                     ROW {activeSeat.row}, SEAT {activeSeat.seat}
                   </div>
-                  <div className="text-[11px] text-[#a9bbd6]">
+                  <div className="text-[11px] text-white/75">
                     {activeSection.name}, {TIER_CONFIGS[activeSection.tier].label}
                   </div>
                 </div>
               </div>
 
-              <div className="hidden text-[11px] text-[#a9bbd6] md:block">
+              <div className="hidden text-[11px] text-white/70 md:block">
                 Drag to look around
               </div>
 
               <button
                 type="button"
                 onClick={handleOpenBookingModal}
-                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] shadow-lg transition-all ${
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] ${
                   isSeatHeld
-                    ? 'border border-emerald-400/55 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-800/90 hover:text-white'
-                    : 'bg-[#f2b705] text-[#09111f] hover:bg-[#ffca2c]'
+                    ? 'ios-glass-pill border-emerald-400/65 bg-emerald-500/24 text-emerald-100 hover:bg-emerald-500/34'
+                    : 'ios-glass-cta-gold'
                 }`}
               >
                 {isSeatHeld ? (
                   <>
                     <Check className="h-4 w-4" />
                     <span>VIEW TICKET</span>
-                    <span className="tabular-nums opacity-85">
+                    <span className="tabular-nums opacity-90">
                       ${getMatchTicketPrice(activeSeat.price, selectedMatch)}
                     </span>
                   </>
@@ -1073,12 +1106,12 @@ export default function App() {
             /* SHARED GROUP BLOCK VIEW — Looking out over the Camp Nou pitch from the selected block */
             <>
               <div className="flex items-center gap-3 text-left">
-                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-[#f8fafc] sm:text-[40px]">
+                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-white sm:text-[40px]">
                   {activeSection.id}
                 </div>
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-[#f0f4fa]">
-                    <Users className="h-3.5 w-3.5 text-sky-300" />
+                  <div className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-white">
+                    <Users className="h-3.5 w-3.5 text-sky-200" />
                     <span>
                       BLOCK VIEW
                       {currentMatchCartItems.length > 0
@@ -1088,7 +1121,7 @@ export default function App() {
                         : ''}
                     </span>
                   </div>
-                  <div className="text-[11px] tabular-nums text-[#a9bbd6]">
+                  <div className="text-[11px] tabular-nums text-white/75">
                     {currentMatchCartItems.length > 0
                       ? formatGroupSeatSummary(currentMatchCartItems)
                       : `${activeSection.name}, ${TIER_CONFIGS[activeSection.tier].label}`}
@@ -1096,7 +1129,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="hidden text-[11px] text-[#a9bbd6] md:block">
+              <div className="hidden text-[11px] text-white/70 md:block">
                 Drag to look around pitch
               </div>
 
@@ -1105,7 +1138,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleOpenCartCheckout}
-                    className="flex items-center gap-2 whitespace-nowrap rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffca2c]"
+                    className="ios-glass-cta-gold flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em]"
                   >
                     <span>
                       BOOK {currentMatchCartItems.length}{' '}
@@ -1117,7 +1150,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setViewMode('section')}
-                    className="whitespace-nowrap rounded-full border border-white/20 bg-white/8 px-3.5 py-2 text-xs font-semibold text-[#dce6f5] transition-colors hover:bg-white/16 hover:text-white"
+                    className="ios-glass-pill whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold text-white"
                   >
                     Pick seats
                   </button>
@@ -1130,134 +1163,162 @@ export default function App() {
               onClick={handleOpenRoof}
               className="flex items-center gap-3.5 text-left"
             >
-              <div className="font-display text-2xl font-bold leading-none tracking-[0.04em] text-[#f2b705] sm:text-3xl">
+              <div className="font-display text-2xl font-bold leading-none tracking-[0.04em] text-[#ffe066] sm:text-3xl">
                 CAMP NOU
               </div>
               <div>
-                <div className="text-xs font-semibold tracking-[0.06em] text-[#f0f4fa]">
+                <div className="text-xs font-semibold tracking-[0.06em] text-white">
                   RETRACTABLE ARENA CANOPY
                 </div>
-                <div className="text-[11px] text-[#a9bbd6]">
+                <div className="text-[11px] text-white/75">
                   Tap anywhere on the stadium to open the roof &amp; explore seats
                 </div>
               </div>
             </button>
           ) : (
-            <>
-              <div className="flex items-center gap-3.5 text-left">
-                <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-[#f8fafc] sm:text-[40px]">
-                  {previewSection.id}
-                </div>
-                <div>
-                  <div className="text-xs font-semibold tracking-[0.06em] text-[#f0f4fa]">
-                    {previewSection.zoneLabel}
+            (() => {
+              const previewAvail = getSectionAvailability(previewSection, currentMatchHeldSeatIds);
+              return (
+                <>
+                  <div className="flex items-center gap-3.5 text-left">
+                    <div className="font-display text-3xl font-bold leading-[0.88] tabular-nums text-white sm:text-[40px]">
+                      {previewSection.id}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.06em] text-white">
+                        <span>{previewSection.zoneLabel}</span>
+                        {viewMode === 'overview' && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.03em] ${previewAvail.badgeClass}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${previewAvail.dotClass}`} />
+                            {previewAvail.label}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] tabular-nums text-white/78">
+                        {viewMode === 'section' && bookingMode === 'group' && currentMatchCartItems.length > 0
+                          ? `${currentMatchCartItems.length} ${
+                              currentMatchCartItems.length === 1 ? 'seat' : 'seats'
+                            } selected · $${currentMatchCartTotal} total`
+                          : `${previewAvail.remainingCount} seats from $${getMatchTicketPrice(
+                              previewSection.price,
+                              selectedMatch
+                            )}. ${previewSection.description}`}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] tabular-nums text-[#a9bbd6]">
-                    {viewMode === 'section' && bookingMode === 'group' && currentMatchCartItems.length > 0
-                      ? `${currentMatchCartItems.length} ${
-                          currentMatchCartItems.length === 1 ? 'seat' : 'seats'
-                        } selected · $${currentMatchCartTotal} total`
-                      : `${previewSection.availableCount} seats from $${getMatchTicketPrice(
-                          previewSection.price,
-                          selectedMatch
-                        )}. ${previewSection.description}`}
-                  </div>
-                </div>
-              </div>
 
-              {viewMode === 'section' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {bookingMode === 'group' ? (
-                    <>
-                      <div className="hidden items-center gap-2.5 rounded-full border border-white/14 bg-white/[0.06] px-3 py-1 text-[10.5px] font-medium text-[#d8e3f2] xl:flex">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#19d68c]" />
-                          Open
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#2689ff]" />
-                          Selected
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#4f5d75]" />
-                          Taken
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#f2b705]" />
-                          Yours
-                        </span>
-                      </div>
-
-                      {currentMatchCartItems.length > 0 ? (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={handleClearCurrentCart}
-                            title="Clear selected seats"
-                            aria-label="Clear selected seats"
-                            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 bg-white/8 text-[#c9d6e8] transition-colors hover:bg-white/16 hover:text-white"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleOpenBlockView}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-sky-400/70 bg-sky-500/20 px-4 py-2 text-xs font-semibold tracking-wide text-sky-100 shadow-md transition-all hover:bg-sky-500/32 hover:text-white"
-                          >
-                            <Eye className="h-3.5 w-3.5 text-sky-300" />
-                            <span>View Block</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleOpenCartCheckout}
-                            className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#f2b705] px-4 py-2 font-display text-base font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffca2c]"
-                          >
-                            <span>
-                              BOOK {currentMatchCartItems.length}
-                            </span>
-                            <span className="tabular-nums">${currentMatchCartTotal}</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <div className="rounded-full border border-sky-400/40 bg-sky-500/14 px-3 py-1.5 text-[11px] font-medium text-sky-200">
-                            Tap seats to pick for your group (up to {MAX_GROUP_SEATS})
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleOpenBlockView}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#e6eefb] transition-colors hover:border-sky-400/60 hover:text-sky-200"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>View Block</span>
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-3 rounded-full border border-white/14 bg-white/[0.06] px-3 py-1 text-[10.5px] font-medium text-[#d8e3f2]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#19d68c]" />
-                          Open
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#4f5d75]" />
-                          Taken
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#f2b705]" />
-                          Yours
-                        </span>
-                      </div>
-                      <div className="hidden rounded-full border border-[#19d68c]/35 bg-[#19d68c]/12 px-3 py-1 text-[11px] font-medium text-[#6ef0b7] sm:block">
-                        Drag to browse rows · Tap green seat
-                      </div>
-                    </>
+                  {viewMode === 'overview' && (
+                    <div className="ios-glass-track hidden items-center gap-2.5 rounded-full px-3 py-1 text-[10px] font-medium text-white/85 lg:flex">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-[#19d68c]" />
+                        Available
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-[#f2b705]" />
+                        Filling
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-[#ef4444]" />
+                        Few left
+                      </span>
+                    </div>
                   )}
-                </div>
-              )}
-            </>
+
+                  {viewMode === 'section' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {bookingMode === 'group' ? (
+                        <>
+                          <div className="ios-glass-track hidden items-center gap-2.5 rounded-full px-3 py-1 text-[10.5px] font-medium text-white/85 xl:flex">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#19d68c]" />
+                              Open
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#2689ff]" />
+                              Selected
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#4f5d75]" />
+                              Taken
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#f2b705]" />
+                              Yours
+                            </span>
+                          </div>
+
+                          {currentMatchCartItems.length > 0 ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleClearCurrentCart}
+                                title="Clear selected seats"
+                                aria-label="Clear selected seats"
+                                className="ios-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:text-white"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleOpenBlockView}
+                                className="ios-glass-pill inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-sky-300/70 px-4 py-2 text-xs font-semibold tracking-wide text-sky-100 hover:text-white"
+                              >
+                                <Eye className="h-3.5 w-3.5 text-sky-200" />
+                                <span>View Block</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleOpenCartCheckout}
+                                className="ios-glass-cta-gold flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 font-display text-base font-bold tracking-[0.06em]"
+                              >
+                                <span>BOOK {currentMatchCartItems.length}</span>
+                                <span className="tabular-nums">${currentMatchCartTotal}</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <div className="ios-glass-track rounded-full border-sky-300/45 px-3 py-1.5 text-[11px] font-medium text-sky-100">
+                                Tap seats to pick for your group (up to {MAX_GROUP_SEATS})
+                              </div>
+                              <button
+                                type="button"
+                                onClick={handleOpenBlockView}
+                                className="ios-glass-pill inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold text-white"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>View Block</span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="ios-glass-track flex items-center gap-3 rounded-full px-3 py-1 text-[10.5px] font-medium text-white/85">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#19d68c]" />
+                              Open
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#4f5d75]" />
+                              Taken
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#f2b705]" />
+                              Yours
+                            </span>
+                          </div>
+                          <div className="ios-glass-track hidden rounded-full border-[#19d68c]/45 px-3 py-1 text-[11px] font-medium text-[#7cf5be] sm:block">
+                            Drag to browse rows · Tap green seat
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()
           )}
         </div>
       </footer>
@@ -1277,6 +1338,8 @@ export default function App() {
         onReleaseTicket={handleReleaseByKey}
         timeOfDay={timeOfDay}
         onChangeTimeOfDay={setTimeOfDay}
+        glassTheme={glassTheme}
+        onChangeGlassTheme={setGlassTheme}
         weatherMode={weatherMode}
         onChangeWeatherMode={handleSelectWeatherMode}
         autoWeatherCycle={autoWeatherCycle}

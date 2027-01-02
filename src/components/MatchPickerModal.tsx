@@ -47,21 +47,21 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
         type="button"
         aria-label="Close match picker"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050912]/74 transition-opacity"
+        className="ios-glass-scrim absolute inset-0 bg-black/48 transition-opacity"
       />
 
       <div
-        className="relative z-10 flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] border border-white/22 bg-[#0b1528]/96 text-[#f4f6fa] shadow-[0_32px_90px_rgba(0,0,0,0.72)]"
+        className="ios-glass-sheet relative z-10 flex max-h-[88vh] w-full max-w-[540px] flex-col overflow-hidden rounded-[32px] text-white"
         style={{
           animation: 'modalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between border-b border-white/14 px-5 py-4"
+          className="flex items-center justify-between border-b border-white/16 px-5 py-4"
           style={{
             background:
-              'linear-gradient(96deg, rgba(22,34,68,0.85) 0%, rgba(42,24,52,0.8) 45%, rgba(102,19,40,0.72) 100%)',
+              'linear-gradient(100deg, rgba(28,50,104,0.45) 0%, rgba(72,22,52,0.38) 55%, rgba(132,24,52,0.35) 100%)',
           }}
         >
           <div className="flex items-center gap-3">
@@ -69,7 +69,7 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
             <div>
               <div className="flex items-center gap-1.5">
                 <SpotifyBadge className="h-3.5 w-3.5" color="#f2c41a" waveColor="#1b2243" />
-                <span className="text-[10px] font-semibold tracking-[0.14em] text-[#f2b705]">
+                <span className="text-[10px] font-semibold tracking-[0.14em] text-[#ffe066]">
                   SPOTIFY CAMP NOU
                 </span>
               </div>
@@ -82,7 +82,7 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/18 bg-white/10 text-[#d5e0f0] transition-colors hover:bg-white/20 hover:text-white"
+            className="ios-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white/85 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -102,10 +102,10 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
                   onSelectMatch(m.id);
                   onClose();
                 }}
-                className={`group flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition-all ${
+                className={`ios-glass-tile group flex w-full items-center justify-between gap-3 rounded-[22px] px-4 py-3.5 text-left transition-all ${
                   isSelected
-                    ? 'border-[#f2b705]/70 bg-[#f2b705]/14 shadow-[0_8px_28px_rgba(242,183,5,0.16)]'
-                    : 'border-white/12 bg-white/[0.04] hover:border-white/28 hover:bg-white/[0.09]'
+                    ? 'border-[#ffd859]/75 bg-[#f2b705]/18 shadow-[0_10px_30px_rgba(242,183,5,0.18)]'
+                    : 'hover:border-white/35 hover:bg-white/[0.12]'
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -115,11 +115,11 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
                     >
                       {m.tag}
                     </span>
-                    <span className="text-[10.5px] font-medium text-[#9cb1cf]">
+                    <span className="text-[10.5px] font-medium text-white/75">
                       {m.competition}
                     </span>
                     {heldCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9.5px] font-bold text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/24 px-2 py-0.5 text-[9.5px] font-bold text-emerald-200">
                         <Ticket className="h-2.5 w-2.5" />
                         {heldCount} booked
                       </span>
@@ -127,16 +127,16 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
                   </div>
 
                   <div className="mt-1.5 truncate font-display text-xl font-extrabold leading-tight tracking-[0.02em] text-white sm:text-2xl">
-                    FC Barcelona <span className="font-normal text-[#8fa4c4]">v</span> {m.opponent}
+                    FC Barcelona <span className="font-normal text-white/60">v</span> {m.opponent}
                   </div>
 
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-[#b6c7e0]">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-white/78">
                     <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3 text-[#f2b705]/85" />
+                      <Calendar className="h-3 w-3 text-[#ffe066]" />
                       {m.dateLabel}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-[#f2b705]/85" />
+                      <Clock className="h-3 w-3 text-[#ffe066]" />
                       {m.time}
                     </span>
                   </div>
@@ -144,19 +144,19 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
 
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <div className="text-right leading-none">
-                    <div className="text-[9px] font-semibold tracking-[0.08em] text-[#8fa4c4]">
+                    <div className="text-[9px] font-semibold tracking-[0.08em] text-white/65">
                       FROM
                     </div>
-                    <div className="font-display text-xl font-bold tabular-nums text-[#f2b705]">
+                    <div className="font-display text-xl font-bold tabular-nums text-[#ffe066]">
                       ${Math.round((85 * m.priceMultiplier) / 5) * 5}
                     </div>
                   </div>
                   {isSelected ? (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f2b705] text-[#09111f]">
+                    <span className="ios-glass-cta-gold flex h-6 w-6 items-center justify-center rounded-full">
                       <Check className="h-3.5 w-3.5 stroke-[3]" />
                     </span>
                   ) : (
-                    <span className="rounded-full border border-white/16 bg-white/8 px-2.5 py-0.5 text-[10px] font-semibold text-[#d2deef] transition-colors group-hover:bg-white/18 group-hover:text-white">
+                    <span className="ios-glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-white/85 group-hover:text-white">
                       Select
                     </span>
                   )}
@@ -166,7 +166,7 @@ export const MatchPickerModal: React.FC<MatchPickerModalProps> = ({
           })}
         </div>
 
-        <div className="border-t border-white/12 px-5 py-3 text-[11px] text-[#9fb2cd]">
+        <div className="border-t border-white/14 px-5 py-3 text-[11px] text-white/70">
           Pick any match date above to preview seats and book official Spotify Camp Nou passes.
         </div>
       </div>

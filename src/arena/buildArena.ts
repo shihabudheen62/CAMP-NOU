@@ -9,6 +9,7 @@ import {
   TIER_ORDER,
   getSeatBaseHex,
   getSeatWorldPosition,
+  getSectionAvailability,
   sampleRoundedRect,
 } from './arenaData';
 import {
@@ -97,7 +98,8 @@ export interface BuiltArena {
   updateSectionVisuals: (
     hoveredSectionId: string | null,
     activeSectionId: string | null,
-    overviewMode: boolean
+    overviewMode: boolean,
+    heldSeatIds?: Set<string>
   ) => void;
   dispose: () => void;
 }
@@ -6400,7 +6402,8 @@ export function buildArena(
   function updateSectionVisuals(
     hoveredSectionId: string | null,
     activeSectionId: string | null,
-    overviewMode: boolean
+    overviewMode: boolean,
+    heldSeatIds?: Set<string>
   ) {
     for (const sec of ARENA_SECTIONS) {
       const overlay = sectionOverlays.get(sec.id);
@@ -6417,15 +6420,17 @@ export function buildArena(
       }
 
       if (sec.id === hoveredSectionId) {
-        ovMat.color.setHex(0xf2b705);
-        ovMat.opacity = 0.45;
-        brMat.color.setHex(0xfff1a8);
-        brMat.opacity = 0.95;
+        const avail = getSectionAvailability(sec, heldSeatIds);
+        ovMat.color.setHex(avail.fillHex);
+        ovMat.opacity = 0.48;
+        brMat.color.setHex(avail.borderHex);
+        brMat.opacity = 0.98;
       } else if (sec.id === activeSectionId) {
-        ovMat.color.setHex(0xf2b705);
-        ovMat.opacity = 0.22;
-        brMat.color.setHex(0xf6d365);
-        brMat.opacity = 0.55;
+        const avail = getSectionAvailability(sec, heldSeatIds);
+        ovMat.color.setHex(avail.fillHex);
+        ovMat.opacity = 0.24;
+        brMat.color.setHex(avail.borderHex);
+        brMat.opacity = 0.6;
       } else {
         ovMat.opacity = 0;
         brMat.opacity = 0;

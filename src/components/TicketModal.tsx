@@ -250,7 +250,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-5 top-5 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0b1528]/90 text-white shadow-lg transition-colors hover:bg-[#17284a]"
+          className="ios-glass-pill absolute right-5 top-5 z-40 flex h-10 w-10 items-center justify-center rounded-full text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -512,20 +512,20 @@ export const TicketModal: React.FC<TicketModalProps> = ({
 
         {/* Multi-Pass Switcher Bar (bottom-left) when viewing multiple passes */}
         {isGroupBooking && (
-          <div className="absolute bottom-6 left-5 z-40 flex items-center gap-1.5 rounded-full border border-white/22 bg-[#0b1528]/92 p-1.5 text-xs text-white shadow-xl sm:left-7">
+          <div className="ios-glass-card absolute bottom-6 left-5 z-40 flex items-center gap-1.5 rounded-full p-1.5 text-xs text-white sm:left-7">
             <button
               type="button"
               onClick={() => setActiveIndex((i) => (i - 1 + seatCount) % seatCount)}
               aria-label="Previous pass"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/14 bg-white/8 text-[#e2ebf7] transition-colors hover:bg-white/18 hover:text-white"
+              className="ios-glass-pill flex h-8 w-8 items-center justify-center rounded-full text-white"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <div className="px-2.5 text-center leading-tight">
-              <div className="font-display text-sm font-bold tracking-[0.06em] tabular-nums text-[#f2b705]">
+              <div className="font-display text-sm font-bold tracking-[0.06em] tabular-nums text-[#ffe066]">
                 PASS {safeIndex + 1} OF {seatCount}
               </div>
-              <div className="text-[10px] font-medium tabular-nums text-[#b9cbe4]">
+              <div className="text-[10px] font-medium tabular-nums text-white/80">
                 Sec {section.id} · R{seat.row} · S{seat.seat}
               </div>
             </div>
@@ -533,7 +533,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
               type="button"
               onClick={() => setActiveIndex((i) => (i + 1) % seatCount)}
               aria-label="Next pass"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/14 bg-white/8 text-[#e2ebf7] transition-colors hover:bg-white/18 hover:text-white"
+              className="ios-glass-pill flex h-8 w-8 items-center justify-center rounded-full text-white"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -545,14 +545,14 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           <button
             type="button"
             onClick={handleRelease}
-            className="rounded-full border border-white/22 bg-[#0b1528]/90 px-4 py-2.5 text-xs font-medium text-[#d8e3f2] shadow-lg transition-colors hover:bg-[#17284a] hover:text-white sm:px-5"
+            className="ios-glass-pill rounded-full px-4 py-2.5 text-xs font-medium text-white/90 hover:text-white sm:px-5"
           >
             {isGroupBooking ? 'Release this seat' : 'Release seat'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c] sm:px-6 sm:text-lg"
+            className="ios-glass-cta-gold rounded-full px-5 py-2.5 font-display text-base font-bold tracking-[0.06em] sm:px-6 sm:text-lg"
           >
             BACK TO STADIUM
           </button>
@@ -571,17 +571,17 @@ export const TicketModal: React.FC<TicketModalProps> = ({
       aria-modal="true"
       aria-label="Camp Nou Digital Ticket"
     >
-      {/* Glassmorphic Frosted Backdrop over the live 3D Camp Nou view */}
+      {/* iOS Liquid Glass Frosted Backdrop over the live 3D Camp Nou view */}
       <button
         type="button"
         aria-label="Close ticket modal"
         onClick={onClose}
-        className="absolute inset-0 bg-[#050912]/74 transition-opacity"
+        className="ios-glass-scrim absolute inset-0 bg-black/48 transition-opacity"
       />
 
-      {/* Modern Framed Container holding the cropped Spotify Camp Nou Pass Card */}
+      {/* iOS 26 Liquid Glass Framed Sheet holding the Spotify Camp Nou Pass Card */}
       <div
-        className="relative z-10 w-full max-w-[660px] rounded-[28px] border border-white/24 bg-[#0b1528]/95 p-3 shadow-[0_32px_90px_rgba(0,0,0,0.72)] sm:p-4"
+        className="ios-glass-sheet relative z-10 w-full max-w-[660px] rounded-[32px] p-3 sm:p-4"
         style={{
           animation: 'modalPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
         }}
@@ -591,24 +591,24 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute -right-2 -top-2 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0b1526]/95 text-[#dce6f5] shadow-lg transition-colors hover:bg-[#1a2b4c] hover:text-white"
+          className="ios-glass-pill absolute -right-2 -top-2 z-30 flex h-9 w-9 items-center justify-center rounded-full text-white"
         >
           <X className="h-4 w-4" />
         </button>
 
         {/* Multi-Seat Selector Strip when checking out or viewing group tickets */}
         {isGroupBooking && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/14 bg-white/[0.04] px-3 py-2">
+          <div className="ios-glass-tile mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[22px] px-3 py-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {items.map((item, idx) => {
                 const isActive = idx === safeIndex;
                 return (
                   <div
                     key={item.seat.id}
-                    className={`inline-flex items-center rounded-full border text-[11px] font-semibold transition-all ${
+                    className={`inline-flex items-center rounded-full text-[11px] font-semibold transition-all ${
                       isActive
-                        ? 'border-[#f2b705] bg-[#f2b705] text-[#09111f]'
-                        : 'border-white/16 bg-white/8 text-[#dce6f5] hover:border-white/35'
+                        ? 'ios-glass-cta-gold'
+                        : 'ios-glass-pill text-white/90 hover:text-white'
                     }`}
                   >
                     <button
@@ -631,7 +631,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                         className={`mr-1 flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
                           isActive
                             ? 'text-[#09111f]/75 hover:bg-[#09111f]/15 hover:text-[#09111f]'
-                            : 'text-[#a8bad4] hover:bg-white/15 hover:text-white'
+                            : 'text-white/70 hover:bg-white/15 hover:text-white'
                         }`}
                       >
                         <X className="h-3 w-3" />
@@ -642,10 +642,10 @@ export const TicketModal: React.FC<TicketModalProps> = ({
               })}
             </div>
             <div className="shrink-0 pl-2 text-right">
-              <div className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#9fb2cc]">
+              <div className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-white/70">
                 {seatCount} TICKETS TOTAL
               </div>
-              <div className="font-display text-xl font-extrabold leading-none tabular-nums text-[#f2b705]">
+              <div className="font-display text-xl font-extrabold leading-none tabular-nums text-[#ffe066]">
                 ${totalPrice}
               </div>
             </div>
@@ -830,7 +830,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 px-1 pt-0.5 sm:mt-4">
           {mode === 'checkout' ? (
             <>
-              <p className="text-[11px] text-[#cbd7e8] sm:text-xs">
+              <p className="text-[11px] text-white/80 sm:text-xs">
                 {scanState === 'idle'
                   ? isGroupBooking
                     ? `Scan QR to verify, then lock all ${seatCount} group seats ($${totalPrice}).`
@@ -848,9 +848,9 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                     type="button"
                     onClick={handleScanQr}
                     disabled={scanState === 'scanning'}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/22 bg-white/12 px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-60 sm:flex-none"
+                    className="ios-glass-pill flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium text-white disabled:opacity-60 sm:flex-none"
                   >
-                    <ScanLine className="h-4 w-4 text-[#f2b705]" />
+                    <ScanLine className="h-4 w-4 text-[#ffe066]" />
                     <span>{scanState === 'scanning' ? 'Scanning...' : 'Scan QR'}</span>
                   </button>
                 )}
@@ -858,7 +858,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c] sm:flex-none"
+                  className="ios-glass-cta-gold flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] sm:flex-none"
                 >
                   <Check className="h-4 w-4 stroke-[2.6]" />
                   <span>
@@ -874,7 +874,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
               <button
                 type="button"
                 onClick={handleRelease}
-                className="rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-medium text-[#d4dfee] transition-colors hover:bg-white/18 hover:text-white"
+                className="ios-glass-pill rounded-full px-4 py-2.5 text-xs font-medium text-white/90 hover:text-white"
               >
                 {isGroupBooking ? 'Release this seat' : 'Release seat'}
               </button>
@@ -883,14 +883,14 @@ export const TicketModal: React.FC<TicketModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full border border-white/22 bg-white/12 px-4 py-2.5 font-display text-base font-semibold tracking-[0.06em] text-white transition-colors hover:bg-white/20"
+                  className="ios-glass-pill rounded-full px-4 py-2.5 font-display text-base font-semibold tracking-[0.06em] text-white"
                 >
                   BACK TO STADIUM
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('handheld')}
-                  className="flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#f2b705] px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em] text-[#09111f] shadow-lg transition-colors hover:bg-[#ffcb2c]"
+                  className="ios-glass-cta-gold flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 font-display text-lg font-bold tracking-[0.06em]"
                 >
                   <Ticket className="h-4 w-4" />
                   <span>{isGroupBooking ? `VIEW ${seatCount} TICKETS` : 'VIEW TICKET'}</span>
